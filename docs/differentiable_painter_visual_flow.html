@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Visual Flow — How the Glass Paintbrush &amp; RL Planner Actually Work</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #131924;
+    --panel2: #192232;
+    --border: #263349;
+    --text: #eef4ff;
+    --muted: #8fa1be;
+    --blue: #60a5fa;
+    --green: #34d399;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --purple: #c084fc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg); color: var(--text); padding: 18px;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+  .top-bar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .top-bar h1 { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); font-size: 0.86rem; }
+
+  .scene {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 16px 18px; position: relative; overflow: hidden;
+  }
+  .scene-head {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 10px; margin-bottom: 12px;
+  }
+  .tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
+    padding: 4px 10px; border-radius: 999px;
+  }
+  .tag.amber { background: rgba(251,191,36,0.14); color: var(--amber); border: 1px solid rgba(251,191,36,0.35); }
+  .tag.blue  { background: rgba(96,165,250,0.14); color: var(--blue); border: 1px solid rgba(96,165,250,0.35); }
+  .tag.purple{ background: rgba(192,132,252,0.14); color: var(--purple); border: 1px solid rgba(192,132,252,0.35); }
+
+  .mode-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mode-btn {
+    background: var(--panel2); color: var(--muted); border: 1.5px solid var(--border);
+    padding: 8px 14px; border-radius: 10px; cursor: pointer; font-size: 0.84rem; font-weight: 700;
+    transition: all 0.16s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .mode-btn:hover { color: var(--text); border-color: #485e85; }
+  .mode-btn.m-red.active    { background: rgba(248,113,113,0.16); border-color: var(--red); color: #fee2e2; }
+  .mode-btn.m-green.active  { background: rgba(52,211,153,0.16); border-color: var(--green); color: #d1fae5; }
+  .mode-btn.m-purple.active { background: rgba(192,132,252,0.16); border-color: var(--purple); color: #f3e8ff; }
+
+  .ctrl-btn {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.8rem; font-weight: 700;
+  }
+  .ctrl-btn:hover { border-color: var(--blue); }
+
+  canvas.stage {
+    width: 100%; height: auto; display: block; border-radius: 12px;
+    background: #0d121b; border: 1px solid #1f2b3f;
+  }
+
+  .comic-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .comic-grid { grid-template-columns: 1fr; } }
+  .comic-card {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+  }
+  .comic-card.good { border-color: rgba(192,132,252,0.45); }
+  .comic-card.mid  { border-color: rgba(52,211,153,0.35); }
+  .comic-title { font-size: 0.9rem; font-weight: 800; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <div>
+      <h1>Pure Visual Flow: Brick Wall vs. Glass Paintbrush vs. RL Planner</h1>
+      <div class="subtitle">Watch the animated signals — blue flows forward (painting), green/purple/red flows backward (learning).</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="ctrl-btn" id="btnPause" onclick="togglePlay()">⏸ Pause Motion</button>
+      <button class="ctrl-btn" onclick="replayPhase1()">↺ Replay Phase 1</button>
+    </div>
+  </div>
+
+  <!-- SCENE 1: PHASE 1 (TRAINING & LOCKING THE GLASS PAINTBRUSH) -->
+  <div class="scene">
+    <div class="scene-head">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="tag amber">Scene 1 · Prep (Once)</span>
+        <strong style="font-size:1.02rem;">Copy the Paintbrush into a Neural Net, Then Lock It 🔒</strong>
+      </div>
+      <span id="p1Status" style="font-size:0.82rem;font-weight:700;color:var(--amber);">Learning to mimic Pillow…</span>
+    </div>
+    <canvas id="cvPhase1" width="1220" height="210" class="stage"></canvas>
+  </div>
+
+  <!-- SCENE 2: HERO INTERACTIVE FLOW PIPELINE -->
+  <div class="scene">
+    <div class="scene-head">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="tag blue">Scene 2 · Main Loop</span>
+        <strong style="font-size:1.02rem;">Click Each Mode to Watch How Learning Flows Backward</strong>
+      </div>
+      <div class="mode-bar">
+        <button class="mode-btn m-red active" id="mBtn0" onclick="setMode(0)">🧱 1. Our Old Way (PPO)</button>
+        <button class="mode-btn m-green" id="mBtn1" onclick="setMode(1)">🪟 2. Glass Brush (1-Step Backprop)</button>
+        <button class="mode-btn m-purple" id="mBtn2" onclick="setMode(2)">🧠 3. Glass Brush + RL Planner</button>
+      </div>
+    </div>
+    <canvas id="cvFlow" width="1220" height="430" class="stage"></canvas>
+  </div>
+
+  <!-- SCENE 3: VISUAL 3-FRAME COMIC (WHY ADD RL PLANNER AT ALL?) -->
+  <div class="scene">
+    <div class="scene-head">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="tag purple">Scene 3 · Why Add RL?</span>
+        <strong style="font-size:1.02rem;">Mode 2 (1-Step Greedy) vs. Mode 3 (+ RL Planner) in 2 Strokes</strong>
+      </div>
+    </div>
+    <div class="comic-grid">
+      <div class="comic-card mid">
+        <div class="comic-title">
+          <span style="color:var(--green);">🪟 Mode 2: 1-Step Greedy (No RL)</span>
+          <span style="font-size:0.76rem;color:var(--muted);">"Only cares about THIS stroke"</span>
+        </div>
+        <canvas id="cvComicGreedy" width="580" height="160" class="stage"></canvas>
+      </div>
+      <div class="comic-card good">
+        <div class="comic-title">
+          <span style="color:var(--purple);">🧠 Mode 3: + RL Multi-Step Planner</span>
+          <span style="font-size:0.76rem;color:var(--muted);">"Plans 2+ strokes ahead"</span>
+        </div>
+        <canvas id="cvComicRL" width="580" height="160" class="stage"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let paused = false;
+let mode = 0; // 0 = PPO brick wall, 1 = Glass 1-step, 2 = Glass + RL Planner
+let t = 0;
+let p1Epoch = 0;
+
+function togglePlay() {
+  paused = !paused;
+  document.getElementById('btnPause').textContent = paused ? '▶ Resume Motion' : '⏸ Pause Motion';
+}
+function replayPhase1() { p1Epoch = 0; }
+function setMode(m) {
+  mode = m;
+  for (let i = 0; i < 3; i++) document.getElementById('mBtn' + i).classList.toggle('active', i === m);
+  t = 0;
+}
+
+/* ====== HELPERS ====== */
+function rr(ctx, x, y, w, h, r, fill, stroke, lw = 1.6, dash = null) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) {
+    if (dash) ctx.setLineDash(dash);
+    ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawNeuralIcon(ctx, x, y, w, h, col, glow, locked) {
+  const layers = [3, 5, 4, 3];
+  const pts = [];
+  for (let l = 0; l < layers.length; l++) {
+    const lx = x + 18 + (w - 36) * (l / (layers.length - 1));
+    const colPts = [];
+    for (let i = 0; i < layers[l]; i++) {
+      const ly = y + 18 + (h - 36) * ((i + 0.5) / layers[l]);
+      colPts.push([lx, ly]);
+    }
+    pts.push(colPts);
+  }
+  ctx.save();
+  ctx.strokeStyle = col;
+  ctx.globalAlpha = 0.28 + 0.35 * glow;
+  ctx.lineWidth = 1.2;
+  for (let l = 0; l < pts.length - 1; l++) {
+    for (const a of pts[l]) for (const b of pts[l + 1]) {
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  for (let l = 0; l < pts.length; l++) {
+    for (const p of pts[l]) {
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = glow > 0.3 ? col : '#94a3b8';
+      ctx.fill();
+    }
+  }
+  if (locked) {
+    // Crisp lock badge in top-right
+    rr(ctx, x + w - 34, y + 6, 28, 22, 6, 'rgba(52,211,153,0.22)', '#34d399', 1.4);
+    ctx.fillStyle = '#34d399'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('🔒', x + w - 20, y + 21);
+  }
+  ctx.restore();
+}
+
+function drawMiniStroke(ctx, cx, cy, len, ang, bend, thk, col, blurPx = 0) {
+  ctx.save();
+  if (blurPx > 0) ctx.filter = `blur(${blurPx}px)`;
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = thk;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-len / 2, 0);
+  ctx.quadraticCurveTo(0, bend, len / 2, 0);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMiniStarry(ctx, x, y, w, h, stage) {
+  // stage: 'target', 'partial', 'after_ppo', 'after_glass', 'after_rl'
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.clip();
+  // Night sky
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, '#173466'); g.addColorStop(0.65, '#2b5791'); g.addColorStop(1, '#1a273d');
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+
+  // Swirling clouds
+  ctx.strokeStyle = '#6da7cf'; ctx.lineWidth = w * 0.055; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x + w * 0.48, y + h * 0.36, w * 0.16, 0.2, 4.7); ctx.stroke();
+  ctx.strokeStyle = '#a9d0df'; ctx.lineWidth = w * 0.032;
+  ctx.beginPath(); ctx.arc(x + w * 0.48, y + h * 0.36, w * 0.10, 0.6, 4.9); ctx.stroke();
+
+  // Golden moon
+  ctx.fillStyle = 'rgba(250,214,90,0.28)';
+  ctx.beginPath(); ctx.arc(x + w * 0.80, y + h * 0.24, w * 0.17, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f6c844';
+  ctx.beginPath(); ctx.arc(x + w * 0.80, y + h * 0.24, w * 0.10, 0, Math.PI * 2); ctx.fill();
+
+  // Dark cypress silhouette on left
+  ctx.fillStyle = '#183324';
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.10, y + h);
+  ctx.quadraticCurveTo(x + w * 0.16, y + h * 0.48, x + w * 0.22, y + h * 0.14);
+  ctx.quadraticCurveTo(x + w * 0.32, y + h * 0.52, x + w * 0.38, y + h);
+  ctx.closePath(); ctx.fill();
+
+  // Target has crisp reddish-brown cypress flames; partial is missing one!
+  if (stage === 'target' || stage === 'after_glass' || stage === 'after_rl') {
+    drawMiniStroke(ctx, x + w * 0.23, y + h * 0.60, h * 0.38, -1.32, -w * 0.06, w * 0.042, '#9e472a');
+    drawMiniStroke(ctx, x + w * 0.27, y + h * 0.76, h * 0.26, -1.15, w * 0.04, w * 0.035, '#8c3d22');
+  }
+  if (stage === 'after_ppo') {
+    // Slightly misplaced blurry olive-brown dab
+    drawMiniStroke(ctx, x + w * 0.28, y + h * 0.62, h * 0.22, -0.45, w * 0.08, w * 0.08, 'rgba(110,88,62,0.85)', 1.2);
+  }
+  if (stage === 'partial') {
+    // Missing flame outline hint
+    ctx.strokeStyle = 'rgba(251,191,36,0.55)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x + w * 0.20, y + h * 0.78); ctx.quadraticCurveTo(x + w * 0.18, y + h * 0.56, x + w * 0.26, y + h * 0.42); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+  rr(ctx, x, y, w, h, 8, null, '#3a4c6e', 1.5);
+}
+
+function drawOrb(ctx, x, y, col, r = 6.5) {
+  ctx.save();
+  ctx.shadowColor = col; ctx.shadowBlur = 14;
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(x, y, r * 0.42, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function arrowLine(ctx, x1, y1, x2, y2, col, lw = 2.4, dash = null) {
+  ctx.save();
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.setLineDash([]);
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 9 * Math.cos(a - 0.42), y2 - 9 * Math.sin(a - 0.42));
+  ctx.lineTo(x2 - 9 * Math.cos(a + 0.42), y2 - 9 * Math.sin(a + 0.42));
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawSliders(ctx, x, y, w, h, vals, colorHex, arrows, shakeAmt) {
+  rr(ctx, x, y, w, h, 12, '#131a27', '#32425e', 1.6);
+  const labels = ['x', 'y', 'angle', 'bend', 'size', 'color'];
+  for (let i = 0; i < 6; i++) {
+    const sy = y + 24 + i * 26;
+    ctx.fillStyle = '#93a3bd'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(labels[i], x + 12, sy + 4);
+    const tx = x + 52, tw = w - 88;
+    ctx.strokeStyle = '#2c3a54'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(tx, sy); ctx.lineTo(tx + tw, sy); ctx.stroke();
+    let v = vals[i];
+    if (shakeAmt > 0) v = Math.max(0.08, Math.min(0.92, v + Math.sin(t * 22 + i * 2.1) * shakeAmt));
+    const kx = tx + tw * v;
+    ctx.fillStyle = i === 5 ? colorHex : (shakeAmt > 0 ? '#fbbf24' : '#60a5fa');
+    ctx.beginPath(); ctx.arc(kx, sy, 6.2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
+    // Per-slider exact gradient arrow!
+    if (arrows && arrows[i]) {
+      ctx.fillStyle = '#34d399'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(arrows[i], x + w - 18, sy + 5);
+    }
+  }
+}
+
+/* ====== SCENE 1: PHASE 1 (TRAIN & LOCK GLASS BRUSH) ====== */
+function drawPhase1() {
+  const cv = document.getElementById('cvPhase1');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  // Cycle p1Epoch smoothly from 0 -> 100 then stay locked
+  const locked = p1Epoch >= 100;
+  const accuracy = Math.min(1, p1Epoch / 100);
+  const stEl = document.getElementById('p1Status');
+  stEl.textContent = locked
+    ? '🔒 LOCKED! Exact Glass Copy Ready (Weights Frozen Forever)'
+    : `Training copy… ${Math.round(accuracy * 100)}% accurate`;
+  stEl.style.color = locked ? '#34d399' : '#fbbf24';
+
+  // Random stroke changing every ~2s
+  const seed = Math.floor(t / 2.2);
+  const ang = ((seed * 1.7) % 2.4) - 1.2;
+  const bend = ((seed * 23) % 34) - 17;
+  const cols = ['#c45834', '#4fa3d9', '#f2c144', '#2e8b57'];
+  const col = cols[seed % cols.length];
+
+  // Box 1: Random 11 Sliders
+  rr(ctx, 20, 32, 175, 146, 12, '#151d2b', '#475569', 1.6);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('Random 11 Sliders', 107, 54);
+  for (let i = 0; i < 4; i++) {
+    const sy = 76 + i * 24;
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(42, sy); ctx.lineTo(172, sy); ctx.stroke();
+    const frac = 0.2 + 0.6 * (0.5 + 0.5 * Math.sin(seed * 2.1 + i * 1.6));
+    ctx.fillStyle = i === 3 ? col : '#60a5fa';
+    ctx.beginPath(); ctx.arc(42 + 130 * frac, sy, 5.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Fork arrows
+  arrowLine(ctx, 195, 80, 260, 56, '#60a5fa', 2.2);
+  arrowLine(ctx, 195, 130, 260, 154, '#60a5fa', 2.2);
+
+  // Top: Real Pillow
+  rr(ctx, 264, 20, 185, 72, 10, '#2a1619', '#f87171', 1.8);
+  ctx.fillStyle = '#fca5a5'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('🧱 Real Paintbrush', 356, 48);
+  ctx.fillStyle = '#fecaca'; ctx.font = '11px sans-serif';
+  ctx.fillText('(Pillow — Answer Key)', 356, 68);
+
+  // Bottom: Tiny Neural Net
+  rr(ctx, 264, 114, 185, 78, 10, locked ? '#102921' : '#182234', locked ? '#34d399' : '#fbbf24', 2);
+  drawNeuralIcon(ctx, 272, 122, 168, 60, locked ? '#34d399' : '#fbbf24', locked ? 0.9 : 0.5, locked);
+  ctx.fillStyle = locked ? '#6ee7b7' : '#fde68a'; ctx.font = '800 11.5px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(locked ? '🪟 Glass Brush (LOCKED)' : 'Tiny Neural Net (Learning)', 356, 186);
+
+  // Output canvases
+  arrowLine(ctx, 449, 56, 512, 56, '#60a5fa', 2.2);
+  arrowLine(ctx, 449, 152, 512, 152, locked ? '#34d399' : '#fbbf24', 2.2);
+
+  // Real stroke preview
+  rr(ctx, 516, 16, 82, 82, 8, '#0b1018', '#f87171', 1.5);
+  drawMiniStroke(ctx, 557, 57, 46, ang, bend, 9, col, 0);
+
+  // Neural stroke preview (improves from blurry wrong blob -> exact crisp match!)
+  rr(ctx, 516, 112, 82, 82, 8, '#0b1018', locked ? '#34d399' : '#fbbf24', 1.5);
+  const errShift = (1 - accuracy) * 18;
+  const errAng = ang + (1 - accuracy) * 0.9;
+  const errBlur = (1 - accuracy) * 5;
+  drawMiniStroke(ctx, 557 - errShift, 153 + errShift * 0.5, 46 * (0.5 + 0.5 * accuracy), errAng, bend * accuracy, 9 + (1 - accuracy) * 8, col, errBlur);
+
+  // Compare icon + feedback loop until locked!
+  arrowLine(ctx, 598, 56, 656, 94, '#94a3b8', 2);
+  arrowLine(ctx, 598, 152, 656, 116, '#94a3b8', 2);
+  rr(ctx, 658, 72, 140, 66, 12, locked ? 'rgba(52,211,153,0.16)' : 'rgba(251,191,36,0.12)', locked ? '#34d399' : '#fbbf24', 1.8);
+  ctx.fillStyle = locked ? '#34d399' : '#fbbf24'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(locked ? '✓ Exact Match!' : '⚖️ Match Pixels', 728, 100);
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
+  ctx.fillText(locked ? 'Freeze weights!' : 'Fix neural net', 728, 120);
+
+  if (!locked) {
+    // Orange learning pulse looping back to Tiny Neural Net
+    ctx.save();
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.2; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(728, 138); ctx.lineTo(728, 200); ctx.lineTo(356, 200); ctx.lineTo(356, 192); ctx.stroke();
+    ctx.restore();
+    const u = (t * 0.8) % 1;
+    drawOrb(ctx, 728 - (728 - 356) * u, 200, '#fbbf24', 5.5);
+  }
+
+  // Final result on far right: Ready Glass Brush!
+  arrowLine(ctx, 798, 105, 868, 105, locked ? '#34d399' : '#334155', 2.6);
+  rr(ctx, 874, 34, 324, 142, 14, locked ? 'rgba(52,211,153,0.12)' : '#121824', locked ? '#34d399' : '#2c3952', 2);
+  drawNeuralIcon(ctx, 892, 54, 118, 100, locked ? '#34d399' : '#64748b', locked ? 1.0 : 0.2, locked);
+  ctx.fillStyle = locked ? '#6ee7b7' : '#94a3b8'; ctx.font = '800 15px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('🪟 Frozen Glass Brush', 1024, 86);
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '12px sans-serif';
+  ctx.fillText('Same brushstrokes,', 1024, 110);
+  ctx.fillText('but calculus gradients', 1024, 128);
+  ctx.fillText('pass right through it!', 1024, 146);
+}
+
+/* ====== SCENE 2: HERO INTERACTIVE FLOW MACHINE ====== */
+function drawFlow() {
+  const cv = document.getElementById('cvFlow');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  // Cycle: 0..2.2s = Forward wave (blue), 2.2..4.6s = Backward wave (red/green/purple)
+  const cyc = t % 4.8;
+  const isFwd = cyc < 2.2;
+  const fP = Math.min(1, cyc / 2.2);
+  const bP = isFwd ? 0 : Math.min(1, (cyc - 2.2) / 2.6);
+
+  // Top phase pill inside canvas
+  const phaseColor = isFwd ? '#60a5fa' : (mode === 0 ? '#f87171' : (mode === 1 ? '#34d399' : '#c084fc'));
+  const phaseLabel = isFwd
+    ? 'FORWARD PASS ➜ Painting 1 Brushstroke'
+    : (mode === 0
+        ? '⟵ BACKWARD: 💥 BLOCKED AT BRICK WALL — Only a vague +0.3 score loops around!'
+        : (mode === 1
+            ? '⟵ BACKWARD: 🪟 EXACT GRADIENTS FLOW STRAIGHT THROUGH GLASS BRUSH TO EVERY SLIDER!'
+            : '⟵ BACKWARD: 🧠 RL PLANNER SENDS LONG-TERM GRADIENTS STRAIGHT THROUGH GLASS BRUSH!'));
+  rr(ctx, 24, 14, 1172, 34, 10, 'rgba(255,255,255,0.04)', phaseColor, 1.4);
+  ctx.fillStyle = phaseColor; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(phaseLabel, 610, 36);
+
+  const rowY = 148; // Center Y of main horizontal pipeline
+
+  // --- STATION 1: INPUTS (Canvas + Target) ---
+  rr(ctx, 22, 68, 174, 162, 12, '#141c2a', '#3b4f73', 1.6);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(mode === 0 ? '1. Tiny Cropped Box' : '1. Whole Painting', 109, 89);
+  drawMiniStarry(ctx, 34, 100, 72, 72, 'partial');
+  drawMiniStarry(ctx, 112, 100, 72, 72, 'target');
+  ctx.fillStyle = '#93a3bd'; ctx.font = '10.5px sans-serif';
+  ctx.fillText('Canvas', 70, 187);
+  ctx.fillText('Target', 148, 187);
+  if (mode === 0) {
+    // Highlight tiny red 3x3 zoom square on canvas
+    ctx.strokeStyle = '#f87171'; ctx.lineWidth = 2;
+    ctx.strokeRect(46, 134, 14, 14);
+    ctx.fillStyle = '#fca5a5'; ctx.font = '700 10px sans-serif';
+    ctx.fillText('Zoomed 3×3 fog', 109, 214);
+  } else {
+    ctx.fillStyle = '#6ee7b7'; ctx.font = '700 10px sans-serif';
+    ctx.fillText('Sees full cypress + moon!', 109, 214);
+  }
+
+  // Pipe 1 -> 2
+  arrowLine(ctx, 196, rowY, 240, rowY, '#60a5fa', 2.6);
+
+  // --- STATION 2: PAINTER BRAIN (UNLOCKED / LEARNING) ---
+  const brainBackLit = !isFwd && bP > 0.65;
+  const brainStroke = brainBackLit ? (mode === 0 ? '#fbbf24' : (mode === 1 ? '#34d399' : '#c084fc')) : '#60a5fa';
+  rr(ctx, 244, 72, 168, 154, 12, '#141e30', brainStroke, brainBackLit ? 2.8 : 1.8);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('2. Painter Brain', 328, 94);
+  drawNeuralIcon(ctx, 256, 102, 144, 86, brainStroke, brainBackLit ? 1.0 : 0.55, false);
+  ctx.fillStyle = brainBackLit ? brainStroke : '#93c5fd'; ctx.font = '800 11px sans-serif';
+  ctx.fillText(brainBackLit ? '✨ WEIGHTS UPDATED!' : '🔓 Learning Weights', 328, 212);
+
+  // Pipe 2 -> 3
+  arrowLine(ctx, 412, rowY, 456, rowY, '#60a5fa', 2.6);
+
+  // --- STATION 3: 11 SLIDERS ---
+  const sliderBackLit = !isFwd && mode !== 0 && bP > 0.42;
+  const sVals = mode === 0
+    ? [0.42, 0.56, 0.35, 0.72, 0.85, 0.45]
+    : [0.35 + (sliderBackLit ? 0.08 : 0), 0.64 - (sliderBackLit ? 0.08 : 0), 0.32 + (sliderBackLit ? 0.14 : 0), 0.48, 0.58 - (sliderBackLit ? 0.08 : 0), 0.72];
+  const sArrows = sliderBackLit ? ['←', '↑', '↻', '↘', '−', '🔴'] : null;
+  const colHex = mode === 0 ? '#6e583e' : (sliderBackLit ? '#a84728' : '#735a4b');
+  drawSliders(ctx, 460, 62, 162, 174, sVals, colHex, sArrows, (mode === 0 && isFwd) ? 0.14 : 0);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 11.5px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(mode === 0 ? '3. Sliders + 🎲 Shake' : '3. 11 Sliders', 541, 252);
+
+  // Pipe 3 -> 4
+  arrowLine(ctx, 622, rowY, 666, rowY, '#60a5fa', 2.6);
+
+  // --- STATION 4: BRICK WALL vs FROZEN GLASS BRUSH ---
+  if (mode === 0) {
+    // LITERAL BRICK WALL
+    rr(ctx, 670, 68, 170, 162, 12, '#311519', '#f87171', 2.4);
+    // Draw brick lines!
+    ctx.save();
+    ctx.strokeStyle = 'rgba(248,113,113,0.38)'; ctx.lineWidth = 1.5;
+    for (let r = 0; r < 6; r++) {
+      const by = 98 + r * 20;
+      ctx.beginPath(); ctx.moveTo(676, by); ctx.lineTo(834, by); ctx.stroke();
+      const off = (r % 2) * 24;
+      for (let bx = 700 + off; bx < 830; bx += 48) {
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, Math.min(224, by + 20)); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    ctx.fillStyle = '#fecaca'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('4. 🧱 Pillow Brush', 755, 90);
+    rr(ctx, 686, 134, 138, 42, 8, 'rgba(15,10,12,0.86)', '#f87171', 1.4);
+    ctx.fillStyle = '#f87171'; ctx.font = '800 12px sans-serif';
+    ctx.fillText('SOLID BRICK WALL', 755, 153);
+    ctx.fillStyle = '#fca5a5'; ctx.font = '10.5px sans-serif';
+    ctx.fillText('No math flows back', 755, 169);
+  } else {
+    const glassGlow = !isFwd && bP > 0.15 && bP < 0.72;
+    rr(ctx, 670, 68, 170, 162, 12, glassGlow ? 'rgba(52,211,153,0.22)' : '#102720', '#34d399', glassGlow ? 3.2 : 2.2);
+    ctx.fillStyle = '#6ee7b7'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('4. 🪟 Glass Brush', 755, 90);
+    drawNeuralIcon(ctx, 682, 98, 146, 94, '#34d399', glassGlow ? 1.0 : 0.65, true);
+    ctx.fillStyle = '#a7f3d0'; ctx.font = '800 10.5px sans-serif';
+    ctx.fillText('Frozen · Gradients Pass!', 755, 214);
+  }
+
+  // Pipe 4 -> 5
+  arrowLine(ctx, 840, rowY, 884, rowY, '#60a5fa', 2.6);
+
+  // --- STATION 5: NEW CANVAS ---
+  rr(ctx, 888, 76, 118, 146, 12, '#141c2a', '#3b4f73', 1.6);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('5. New Canvas', 947, 97);
+  drawMiniStarry(ctx, 904, 108, 86, 86, mode === 0 ? 'after_ppo' : (mode === 1 ? 'after_glass' : 'after_rl'));
+  ctx.fillStyle = '#93a3bd'; ctx.font = '10px sans-serif';
+  ctx.fillText(mode === 0 ? 'Blurry brown dab' : 'Crisp flame stroke!', 947, 210);
+
+  // Pipe 5 -> 6
+  arrowLine(ctx, 1006, rowY, 1044, rowY, '#60a5fa', 2.6);
+
+  // --- STATION 6: THE JUDGE ---
+  const jCol = mode === 0 ? '#fbbf24' : (mode === 1 ? '#34d399' : '#c084fc');
+  rr(ctx, 1048, 66, 152, 166, 12, '#161d2c', jCol, 2);
+  ctx.fillStyle = jCol; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+  if (mode === 0) {
+    ctx.fillText('6. Single Number', 1124, 90);
+    rr(ctx, 1076, 114, 96, 56, 12, 'rgba(251,191,36,0.16)', '#fbbf24', 1.8);
+    ctx.fillStyle = '#fde68a'; ctx.font = '800 24px sans-serif';
+    ctx.fillText('+0.31', 1124, 150);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '10.5px sans-serif';
+    ctx.fillText('"Slightly warmer!"', 1124, 196);
+    ctx.fillText('(No directions!)', 1124, 212);
+  } else if (mode === 1) {
+    ctx.fillText('6. Pixel-by-Pixel', 1124, 90);
+    // Draw live red/green diff heatmap box!
+    rr(ctx, 1080, 104, 88, 82, 8, '#0b1018', '#34d399', 1.4);
+    drawMiniStarry(ctx, 1084, 108, 80, 74, 'target');
+    // Highlight exact flame diff glow
+    drawMiniStroke(ctx, 1102, 152, 34, -1.32, -4, 6, '#34d399', 1);
+    ctx.fillStyle = '#a7f3d0'; ctx.font = '700 10.5px sans-serif';
+    ctx.fillText('Exact RGB error', 1124, 204);
+    ctx.fillText('at every pixel!', 1124, 219);
+  } else {
+    ctx.fillText('6. 🧠 RL Planner', 1124, 90);
+    // 3 tiny stacked future frames!
+    for (let k = 0; k < 3; k++) {
+      rr(ctx, 1068 + k * 24, 106 + k * 14, 64, 48, 6, '#142647', '#c084fc', 1.4);
+      ctx.fillStyle = k === 0 ? '#2c5ca8' : (k === 1 ? '#1e4687' : '#f6c844');
+      ctx.beginPath(); ctx.arc(1100 + k * 24, 130 + k * 14, k === 2 ? 9 : 14, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#e9d5ff'; ctx.font = '700 10.5px sans-serif';
+    ctx.fillText('Scores next 5–20', 1124, 204);
+    ctx.fillText('strokes ahead!', 1124, 219);
+  }
+
+  /* ===== ANIMATED FORWARD ORBS (BLUE) ===== */
+  if (isFwd) {
+    const fx = 196 + fP * (1048 - 196);
+    drawOrb(ctx, fx, rowY, '#60a5fa', 7);
+    if (fP > 0.15) drawOrb(ctx, Math.max(196, fx - 55), rowY, '#38bdf8', 5);
+  }
+
+  /* ===== BACKWARD PATHS (BOTTOM HIGHWAY) ===== */
+  const backY = 335;
+
+  if (mode === 0) {
+    // 1. Red arrow tries to go back into Pillow Brick Wall and SHATTERS!
+    ctx.save();
+    ctx.strokeStyle = '#f87171'; ctx.lineWidth = 3; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(1124, 232); ctx.lineTo(1124, 286); ctx.lineTo(848, 286); ctx.lineTo(848, 195); ctx.stroke();
+    ctx.restore();
+    // Big X smash on right edge of Brick Wall
+    if (!isFwd && bP > 0.18) {
+      ctx.save();
+      ctx.fillStyle = '#f87171'; ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('💥', 846, 204);
+      ctx.restore();
+    }
+    // 2. Dotted amber workaround loops WAY under everything to Painter Brain
+    ctx.save();
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.4; ctx.setLineDash([5, 5]);
+    ctx.beginPath(); ctx.moveTo(1124, 286); ctx.lineTo(1124, 386); ctx.lineTo(328, 386); ctx.lineTo(328, 230); ctx.stroke();
+    ctx.restore();
+    arrowLine(ctx, 328, 248, 328, 230, '#fbbf24', 2.6);
+
+    rr(ctx, 518, 356, 380, 52, 10, '#231c10', '#fbbf24', 1.4);
+    ctx.fillStyle = '#fde68a'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('📢 Blindfolded Workaround: Only "+0.31" reaches Brain', 708, 378);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
+    ctx.fillText('All 11 sliders get the same vague nudge (no per-knob direction!)', 708, 396);
+
+    if (!isFwd) {
+      // Red orb smashes into wall
+      if (bP < 0.25) {
+        const u = bP / 0.25;
+        drawOrb(ctx, 1124 - u * (1124 - 848), 286, '#f87171', 6.5);
+      }
+      // Yellow orb slowly crawls around the outside loop
+      const ox = 1124 - bP * (1124 - 328);
+      drawOrb(ctx, ox, 386, '#fbbf24', 6.5);
+    }
+  } else {
+    const gCol = mode === 1 ? '#34d399' : '#c084fc';
+    // CLEAN UNBROKEN GLOWING HIGHWAY RIGHT BACK THROUGH GLASS BRUSH -> SLIDERS -> PAINTER BRAIN!
+    ctx.save();
+    ctx.strokeStyle = gCol; ctx.lineWidth = 3.5;
+    ctx.shadowColor = gCol; ctx.shadowBlur = 10;
+    // Down from Judge -> under New Canvas -> UP INTO GLASS BRUSH -> OUT TO SLIDERS -> INTO PAINTER BRAIN!
+    ctx.beginPath();
+    ctx.moveTo(1124, 232);
+    ctx.lineTo(1124, backY);
+    ctx.lineTo(755, backY);
+    ctx.lineTo(755, 234);
+    ctx.stroke();
+    ctx.restore();
+    arrowLine(ctx, 755, 255, 755, 234, gCol, 3);
+
+    // Second segment: Straight out of Glass Brush -> Sliders -> Painter Brain!
+    ctx.save();
+    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 3.5;
+    ctx.shadowColor = '#34d399'; ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(670, 195); ctx.lineTo(626, 195);
+    ctx.moveTo(460, 195); ctx.lineTo(416, 195);
+    ctx.stroke();
+    ctx.restore();
+    arrowLine(ctx, 646, 195, 626, 195, '#34d399', 3);
+    arrowLine(ctx, 436, 195, 416, 195, '#34d399', 3);
+
+    // Clean visual summary pill
+    rr(ctx, 244, 304, 466, 98, 12, mode === 1 ? '#0f231d' : '#1d152b', gCol, 1.6);
+    ctx.fillStyle = gCol; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(
+      mode === 1 ? '🪟 Exact Calculus Passes Straight Through Glass Brush!' : '🧠 RL Planner + Glass Brush = Best of Both Worlds!',
+      262, 330
+    );
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '12px sans-serif';
+    ctx.fillText(
+      mode === 1 ? '• No reward guessing — pure backpropagation (like Coursera!)' : '• RL Critic plans WHAT ORDER to layer strokes over time',
+      262, 355
+    );
+    ctx.fillText(
+      mode === 1 ? '• Every knob gets its own arrow: x←, y↑, angle↻, color🔴' : '• Glass Brush computes EXACT arrows for all 11 knobs!',
+      262, 377
+    );
+
+    if (!isFwd) {
+      if (bP < 0.35) {
+        const u = bP / 0.35;
+        drawOrb(ctx, 1124 - u * (1124 - 755), backY, gCol, 7.5);
+      } else if (bP < 0.55) {
+        const u = (bP - 0.35) / 0.20;
+        drawOrb(ctx, 755, backY - u * (backY - 195), '#34d399', 7.5);
+      } else {
+        const u = (bP - 0.55) / 0.45;
+        drawOrb(ctx, 670 - u * (670 - 328), 195, '#34d399', 7.5);
+      }
+    }
+  }
+}
+
+/* ====== SCENE 3: 3-FRAME VISUAL COMICS (SKY + MOON) ====== */
+function drawComic(canvasId, isRL) {
+  const cv = document.getElementById(canvasId);
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  const boxes = [
+    { x: 18,  lbl: 'Target Goal' },
+    { x: 212, lbl: 'Stroke 1' },
+    { x: 406, lbl: 'Stroke 2 (Final)' },
+  ];
+
+  boxes.forEach((b, idx) => {
+    const w = 154, h = 114, y = 12;
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(b.x, y, w, h, 10); ctx.clip();
+    // Base white canvas for strokes, dark night sky for Target
+    ctx.fillStyle = idx === 0 ? '#163569' : '#f1f5f9';
+    ctx.fillRect(b.x, y, w, h);
+
+    if (idx === 0) {
+      // Target: deep blue sky + bright crisp yellow moon!
+      ctx.fillStyle = '#f6c844';
+      ctx.beginPath(); ctx.arc(b.x + 106, y + 48, 24, 0, Math.PI * 2); ctx.fill();
+    } else if (!isRL) {
+      // 1-Step Greedy: Stroke 1 awkwardly avoids the moon spot (leaves ugly white halo / muddy teal)!
+      ctx.fillStyle = '#2d6385';
+      ctx.fillRect(b.x, y, 76, h);
+      ctx.fillStyle = '#608c99';
+      ctx.fillRect(b.x + 76, y, 78, h);
+      if (idx === 2) {
+        // Stroke 2 puts moon, but background around it is muddy teal!
+        ctx.fillStyle = '#f6c844';
+        ctx.beginPath(); ctx.arc(b.x + 106, y + 48, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f87171'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('Muddy seam!', b.x + 106, y + 96);
+      } else {
+        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('Afraid to paint', b.x + 77, y + 92);
+        ctx.fillText('over moon!', b.x + 77, y + 105);
+      }
+    } else {
+      // RL Planner: Stroke 1 boldly covers ENTIRE sky in deep blue (even over moon!)
+      ctx.fillStyle = '#163569';
+      ctx.fillRect(b.x, y, w, h);
+      if (idx === 1) {
+        ctx.strokeStyle = 'rgba(192,132,252,0.85)'; ctx.setLineDash([4, 3]); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(b.x + 106, y + 48, 24, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#e9d5ff'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('"Paint sky first,', b.x + 77, y + 94);
+        ctx.fillText('moon next!"', b.x + 77, y + 107);
+      } else {
+        ctx.fillStyle = '#f6c844';
+        ctx.beginPath(); ctx.arc(b.x + 106, y + 48, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#34d399'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('✨ Crisp Match!', b.x + 77, y + 100);
+      }
+    }
+    ctx.restore();
+    rr(ctx, b.x, y, w, h, 10, null, idx === 2 ? (isRL ? '#34d399' : '#fbbf24') : '#384b6b', 1.6);
+
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(b.lbl, b.x + w / 2, y + h + 20);
+
+    if (idx < 2) arrowLine(ctx, b.x + w + 6, y + h / 2, boxes[idx + 1].x - 6, y + h / 2, isRL ? '#c084fc' : '#34d399', 2.4);
+  });
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  if (!paused) {
+    t += dt;
+    if (p1Epoch < 100) p1Epoch = Math.min(100, p1Epoch + dt * 20);
+  }
+  drawPhase1();
+  drawFlow();
+  requestAnimationFrame(loop);
+}
+
+drawComic('cvComicGreedy', false);
+drawComic('cvComicRL', true);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The 2-Move Painting Game — Exactly What the Crystal Ball Predicts</title>
+<style>
+  :root {
+    --bg: #0a0e16;
+    --panel: #121824;
+    --panel2: #182132;
+    --border: #26334a;
+    --text: #eef4ff;
+    --muted: #8da0be;
+    --blue: #60a5fa;
+    --green: #34d399;
+    --purple: #c084fc;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg); color: var(--text); padding: 18px;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  header h1 { font-size: 1.38rem; font-weight: 800; letter-spacing: -0.02em; }
+  header p { color: var(--muted); font-size: 0.87rem; margin-top: 2px; }
+
+  .ctrl-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 14px;
+    align-items: center; justify-content: space-between;
+  }
+  .slider-box {
+    display: flex; align-items: center; gap: 12px; flex: 1; min-width: 320px;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 11px; padding: 10px 14px;
+  }
+  .slider-box input[type="range"] { flex: 1; accent-color: #60a5fa; cursor: pointer; }
+  .btn {
+    background: var(--panel2); color: var(--text); border: 1.6px solid var(--border);
+    padding: 8px 13px; border-radius: 9px; cursor: pointer; font-size: 0.83rem; font-weight: 700;
+    transition: all 0.14s;
+  }
+  .btn:hover { border-color: var(--blue); }
+  .btn.cb-on  { background: rgba(192,132,252,0.20); border-color: var(--purple); color: #f3e8ff; }
+  .btn.cb-off { background: rgba(251,191,36,0.16); border-color: var(--amber); color: #fef3c7; }
+  .btn.go     { background: rgba(52,211,153,0.16); border-color: var(--green); color: #d1fae5; }
+
+  .stage-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 14px;
+  }
+  canvas.main {
+    width: 100%; height: auto; display: block; border-radius: 12px;
+    background: #0b1019; border: 1px solid #1e2a3f;
+  }
+
+  .math-strip {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;
+  }
+  @media (max-width: 820px) { .math-strip { grid-template-columns: 1fr; } }
+  .mcard {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .mcard .k { font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .mcard .v { font-size: 1.35rem; font-weight: 900; margin: 4px 0 3px; }
+  .mcard .d { font-size: 0.8rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>The 2-Move Painting Game — Literally What the Crystal Ball Predicts</h1>
+      <p><strong>Rules:</strong> Blank white canvas (Error = <code>70</code>). You only get <strong>Move 1</strong> (paint background) + <strong>Move 2</strong> (paint yellow moon). Flip the Crystal Ball OFF vs. ON and watch which way backpropagation pushes Move 1!</p>
+    </div>
+  </header>
+
+  <div class="ctrl-card">
+    <div class="slider-box">
+      <span style="font-size:0.82rem;font-weight:800;color:#74a8b0;">Pale Teal</span>
+      <input id="mixSlider" type="range" min="0" max="100" value="35" oninput="onSlide()" />
+      <span style="font-size:0.82rem;font-weight:800;color:#60a5fa;">Deep Blue</span>
+      <span id="swatch" style="width:24px;height:24px;border-radius:6px;border:2px solid #fff;display:inline-block;"></span>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <button class="btn cb-off" id="btnCB" onclick="toggleCB()">🔮 Crystal Ball: OFF (1-Step Only)</button>
+      <button class="btn go" onclick="runBackpropGlide()">▶ Watch Backprop Push Move 1!</button>
+    </div>
+  </div>
+
+  <div class="stage-card">
+    <canvas id="cv" width="1160" height="470" class="main"></canvas>
+  </div>
+
+  <div class="math-strip">
+    <div class="mcard" style="border-color:rgba(251,191,36,0.4);">
+      <div class="k">1. Score Right Now (r₁)</div>
+      <div class="v" id="valR1" style="color:var(--amber);">—</div>
+      <div class="d">Error erased on Move 1 alone. <em>(Pale Teal beats Deep Blue here because white was already bright like yellow!)</em></div>
+    </div>
+    <div class="mcard" id="cardV" style="border-color:rgba(192,132,252,0.45);">
+      <div class="k">2. Crystal Ball Output V(Canvas₁)</div>
+      <div class="v" id="valV" style="color:var(--purple);">—</div>
+      <div class="d"><strong>Exact meaning:</strong> "How many <em>MORE</em> error points will Move 2 erase starting from this Canvas₁?"</div>
+    </div>
+    <div class="mcard" style="border-color:rgba(52,211,153,0.45);">
+      <div class="k">3. Total Score Backprop Maximizes</div>
+      <div class="v" id="valTot" style="color:var(--green);">—</div>
+      <div class="d" id="valDesc">—</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// u in [0, 1]: 0 = Pale Teal compromise (RGB 95,148,154), 1 = Deep Night Blue (RGB 20,51,107)
+let u = 0.35;
+let cbOn = false;
+let gliding = false;
+let t = 0;
+
+// Concrete, physically real pixel-error model on 100 pixels (60 sky + 40 bright yellow moon) starting from WHITE:
+// Start (White RGB 255,255,255): Sky dist = 60, Moon dist (white->yellow is close!) = 10 -> Total Start Error = 70.
+// Move 1 paints whole canvas with mix color C(u):
+//   At u=0 (Pale Teal): sky error drops 60 -> 18, moon error goes 10 -> 12  => Err1 = 30  => r1 = 70 - 30 = +40!
+//   At u=1 (Deep Blue): sky error drops 60 ->  0, moon error goes 10 -> 35  => Err1 = 35  => r1 = 70 - 35 = +35!
+// Move 2 paints crisp Yellow Moon over the 40 moon pixels (always erases ALL moon error -> 0!):
+//   So Move 2 gain (r2) = moon_error_after_Move_1!
+//   At u=0 (Pale Teal): r2 = +12  (leaves 18 teal sky error!) => Final Total = 40 + 12 = 52!
+//   At u=1 (Deep Blue): r2 = +35  (leaves  0 error — PERFECT!) => Final Total = 35 + 35 = 70!
+function evalState(uVal) {
+  const skyErr1  = 18 * Math.pow(1 - uVal, 1.35);
+  const moonErr1 = 12 + 23 * Math.pow(uVal, 1.15);
+  const err1 = skyErr1 + moonErr1;
+  const r1 = 70 - err1;       // immediate error erased by Move 1
+  const vFuture = moonErr1;   // exact error Move 2 will erase! (what Crystal Ball predicts!)
+  const total = r1 + (cbOn ? vFuture : 0);
+  const errFinal = skyErr1;   // remaining error after Move 2
+  const r = Math.round(98 * (1 - uVal) + 20 * uVal);
+  const g = Math.round(150 * (1 - uVal) + 51 * uVal);
+  const b = Math.round(156 * (1 - uVal) + 107 * uVal);
+  return { skyErr1, moonErr1, err1, r1, vFuture, total, errFinal, col: `rgb(${r},${g},${b})`, rgb: [r, g, b] };
+}
+
+function onSlide() {
+  gliding = false;
+  u = parseFloat(document.getElementById('mixSlider').value) / 100;
+  updateUI();
+}
+
+function toggleCB() {
+  cbOn = !cbOn;
+  gliding = false;
+  const b = document.getElementById('btnCB');
+  b.textContent = cbOn ? '🔮 Crystal Ball: ON (Plans 1 Move Ahead!)' : '🔮 Crystal Ball: OFF (1-Step Only)';
+  b.className = 'btn ' + (cbOn ? 'cb-on' : 'cb-off');
+  updateUI();
+}
+
+function runBackpropGlide() {
+  // Start from the opposite side so you visually watch backprop push the slider all the way!
+  if (cbOn && u > 0.85) u = 0.15;
+  if (!cbOn && u < 0.15) u = 0.85;
+  gliding = true;
+}
+
+function updateUI() {
+  document.getElementById('mixSlider').value = Math.round(u * 100);
+  const s = evalState(u);
+  document.getElementById('swatch').style.background = s.col;
+  document.getElementById('valR1').textContent = `+${s.r1.toFixed(1)} pts`;
+  document.getElementById('valV').textContent = cbOn ? `+${s.vFuture.toFixed(1)} pts` : 'OFF (ignored)';
+  document.getElementById('valV').style.opacity = cbOn ? '1' : '0.4';
+  document.getElementById('cardV').style.opacity = cbOn ? '1' : '0.5';
+  document.getElementById('valTot').textContent = cbOn
+    ? `${s.r1.toFixed(1)} + ${s.vFuture.toFixed(1)} = ${s.total.toFixed(1)} / 70`
+    : `${s.r1.toFixed(1)} / 70 (r₁ only)`;
+  document.getElementById('valDesc').innerHTML = cbOn
+    ? 'Backprop pushes Move 1 ➜ <strong>Deep Blue (+70)</strong> because Crystal Ball sees Move 2 will erase the moon!'
+    : 'Without Crystal Ball, backprop pushes Move 1 ➜ <strong>Pale Teal (+40)</strong>, ruining the final sky!';
+}
+
+/* ====== DRAWING HELPERS ====== */
+function rr(ctx, x, y, w, h, r, fill, stroke, lw = 1.6, dash = null) {
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { if (dash) ctx.setLineDash(dash); ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+  ctx.restore();
+}
+function arrow(ctx, x1, y1, x2, y2, col, lw = 2.4, dash = null) {
+  ctx.save();
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.setLineDash([]);
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 9 * Math.cos(a - 0.42), y2 - 9 * Math.sin(a - 0.42));
+  ctx.lineTo(x2 - 9 * Math.cos(a + 0.42), y2 - 9 * Math.sin(a + 0.42));
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function orb(ctx, x, y, col, r = 6.5) {
+  ctx.save();
+  ctx.shadowColor = col; ctx.shadowBlur = 14;
+  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * 0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawCanvasBox(ctx, x, y, w, h, bgCol, withMoon, moonOutline) {
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.clip();
+  ctx.fillStyle = bgCol; ctx.fillRect(x, y, w, h);
+  if (withMoon) {
+    ctx.fillStyle = '#f8cb46';
+    ctx.beginPath(); ctx.arc(x + w * 0.64, y + h * 0.47, h * 0.28, 0, Math.PI * 2); ctx.fill();
+  }
+  if (moonOutline) {
+    ctx.strokeStyle = 'rgba(248,203,70,0.65)'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(x + w * 0.64, y + h * 0.47, h * 0.28, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+  rr(ctx, x, y, w, h, 8, null, '#3a4d70', 1.5);
+}
+
+function drawScene() {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  const s = evalState(u);
+  const rowY = 140;
+
+  // === TOP ROW: EXACT IMAGE FLOW FOR MOVE 1 ===
+
+  // 1. Inputs: White Canvas + Target
+  rr(ctx, 20, 42, 166, 196, 12, '#131b29', '#324463', 1.6);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('1. Start (Error = 70)', 103, 64);
+  drawCanvasBox(ctx, 34, 76, 66, 56, '#f1f5f9', false, false);
+  drawCanvasBox(ctx, 106, 76, 66, 56, '#14336b', true, false);
+  ctx.fillStyle = '#93a3bd'; ctx.font = '10.5px sans-serif';
+  ctx.fillText('Blank', 67, 148); ctx.fillText('Target', 139, 148);
+  rr(ctx, 32, 162, 142, 60, 8, '#0c111a', '#26334a', 1.2);
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '10.5px sans-serif';
+  ctx.fillText('Sky wrong: 60', 103, 182);
+  ctx.fillText('Moon wrong: 10', 103, 198);
+  ctx.fillStyle = '#93a3bd'; ctx.font = 'italic 9.5px sans-serif';
+  ctx.fillText('(white ≈ yellow!)', 103, 213);
+
+  arrow(ctx, 186, rowY, 224, rowY, '#60a5fa', 2.4);
+
+  // 2. Painter Brain -> Move 1 Paint Color
+  rr(ctx, 228, 66, 152, 148, 12, '#141e30', '#60a5fa', 1.8);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('2. Painter Brain', 304, 90);
+  ctx.fillStyle = '#93c5fd'; ctx.font = '11px sans-serif';
+  ctx.fillText('Move 1 Color:', 304, 114);
+  rr(ctx, 256, 124, 96, 42, 9, s.col, '#ffffff', 2);
+  ctx.fillStyle = '#fff'; ctx.font = '800 11px sans-serif';
+  ctx.fillText(u < 0.35 ? 'Pale Teal' : (u > 0.65 ? 'Deep Blue' : 'Mid Blue'), 304, 150);
+  // Show direction backprop is pulling!
+  const pullRight = cbOn;
+  ctx.fillStyle = pullRight ? '#34d399' : '#fbbf24';
+  ctx.font = '800 11.5px sans-serif';
+  ctx.fillText(pullRight ? 'Backprop pulls ➜ Deep Blue!' : 'Backprop pulls ⬅ Pale Teal!', 304, 196);
+
+  arrow(ctx, 380, rowY, 418, rowY, '#60a5fa', 2.4);
+
+  // 3. Frozen Glass Brush
+  rr(ctx, 422, 82, 134, 116, 12, '#102720', '#34d399', 2);
+  ctx.fillStyle = '#6ee7b7'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('3. 🪟 Glass Brush', 489, 110);
+  ctx.fillStyle = '#a7f3d0'; ctx.font = '11px sans-serif';
+  ctx.fillText('🔒 Frozen', 489, 134);
+  ctx.fillText('Paints Move 1', 489, 154);
+  ctx.fillStyle = '#34d399'; ctx.font = '700 10.5px sans-serif';
+  ctx.fillText('(gradients pass!)', 489, 178);
+
+  arrow(ctx, 556, rowY, 594, rowY, '#60a5fa', 2.4);
+
+  // 4. Canvas After Move 1!
+  rr(ctx, 598, 42, 172, 196, 12, '#131b29', '#60a5fa', 1.8);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('4. Canvas₁ (After Move 1)', 684, 64);
+  drawCanvasBox(ctx, 624, 76, 120, 88, s.col, false, true);
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '700 11px sans-serif';
+  ctx.fillText(`Sky error left: ${s.skyErr1.toFixed(1)}`, 684, 184);
+  ctx.fillText(`Moon error left: ${s.moonErr1.toFixed(1)}`, 684, 201);
+  ctx.fillStyle = '#fbbf24'; ctx.font = '800 11.5px sans-serif';
+  ctx.fillText(`Total Error₁ = ${s.err1.toFixed(1)}`, 684, 222);
+
+  // Fork from Canvas_1 into TWO boxes on the right:
+  // Top-right: Immediate Score r1
+  // Bottom-right: CRYSTAL BALL V(Canvas_1)!
+  arrow(ctx, 770, 98, 822, 82, '#fbbf24', 2.5);
+  arrow(ctx, 770, 176, 822, 196, cbOn ? '#c084fc' : '#475569', 2.6, cbOn ? null : [5, 4]);
+
+  // BOX 5A: IMMEDIATE SCORE r1
+  rr(ctx, 828, 32, 312, 98, 12, '#211c11', '#fbbf24', 2);
+  ctx.fillStyle = '#fde68a'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('Immediate Score Right Now (r₁)', 844, 56);
+  ctx.fillStyle = '#fbbf24'; ctx.font = '900 24px sans-serif';
+  ctx.fillText(`+${s.r1.toFixed(1)}`, 844, 92);
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
+  ctx.fillText(`(70 − ${s.err1.toFixed(1)})`, 932, 86);
+  ctx.fillStyle = '#fde68a'; ctx.font = '700 11px sans-serif';
+  ctx.fillText(u < 0.5 ? '← Higher right now!' : '← Temporarily lower!', 844, 114);
+
+  // BOX 5B: THE CRYSTAL BALL V(Canvas_1)!
+  ctx.save();
+  if (!cbOn) ctx.globalAlpha = 0.35;
+  rr(ctx, 828, 146, 312, 144, 13, '#1c142c', '#c084fc', cbOn ? 2.6 : 1.5);
+  ctx.fillStyle = '#e9d5ff'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('🔮 Crystal Ball V(Canvas₁)', 844, 172);
+  ctx.fillStyle = '#d8b4fe'; ctx.font = '700 11px sans-serif';
+  ctx.fillText('"How much MORE error can Move 2 erase?"', 844, 192);
+  ctx.fillStyle = '#c084fc'; ctx.font = '900 26px sans-serif';
+  ctx.fillText(`+${s.vFuture.toFixed(1)}`, 844, 232);
+
+  // Mini preview of Move 2 INSIDE the Crystal Ball box so you SEE WHY it outputs that exact number!
+  drawCanvasBox(ctx, 1022, 198, 98, 72, s.col, true, false);
+  ctx.fillStyle = '#a7f3d0'; ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('Move 2 Preview', 1071, 282);
+
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(`Erases all ${s.moonErr1.toFixed(1)} moon err!`, 844, 256);
+  ctx.fillStyle = s.errFinal < 3 ? '#34d399' : '#f87171'; ctx.font = '800 11px sans-serif';
+  ctx.fillText(`Sky err still stuck: ${s.errFinal.toFixed(1)}`, 844, 275);
+  ctx.restore();
+
+  // === BOTTOM PANEL: VISUAL SCORE CURVE (PALE TEAL vs DEEP BLUE) + BACKPROP GRADIENT ARROW! ===
+  const gx = 36, gy = 316, gw = 740, gh = 134;
+  rr(ctx, gx, gy, gw, gh, 13, '#111722', '#2b3952', 1.6);
+  ctx.fillStyle = '#e6edf7'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(
+    cbOn
+      ? 'Score Landscape:  r₁ + Crystal Ball  (Peaks at DEEP BLUE = 70!)'
+      : 'Score Landscape:  r₁ ONLY (Crystal Ball OFF — Peaks at PALE TEAL = 40!)',
+    gx + 16, gy + 24
+  );
+
+  // Plot actual score curve from u=0 (Pale Teal) to u=1 (Deep Blue)
+  const px0 = gx + 54, px1 = gx + gw - 54, pyTop = gy + 44, pyBot = gy + gh - 24;
+  // Draw dashed r1-only reference curve if cbOn
+  if (cbOn) {
+    ctx.save(); ctx.strokeStyle = 'rgba(251,191,36,0.45)'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const uu = i / 50;
+      const st = evalState(uu);
+      const x = px0 + uu * (px1 - px0);
+      const y = pyBot - ((st.r1 - 25) / 50) * (pyBot - pyTop);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke(); ctx.restore();
+    ctx.fillStyle = 'rgba(251,191,36,0.75)'; ctx.font = '700 10px sans-serif';
+    ctx.fillText('r₁ only (peaks left at 40)', px0 + 8, pyBot - 22);
+  }
+
+  // Active objective curve!
+  const curveCol = cbOn ? '#34d399' : '#fbbf24';
+  ctx.save(); ctx.strokeStyle = curveCol; ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const uu = i / 60;
+    const st = evalState(uu);
+    const val = cbOn ? (st.r1 + st.vFuture) : st.r1;
+    const x = px0 + uu * (px1 - px0);
+    const y = pyBot - ((val - 25) / 50) * (pyBot - pyTop);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke(); ctx.restore();
+
+  // Current dot on curve + uphill gradient arrow!
+  const curVal = cbOn ? (s.r1 + s.vFuture) : s.r1;
+  const cx = px0 + u * (px1 - px0);
+  const cy = pyBot - ((curVal - 25) / 50) * (pyBot - pyTop);
+  orb(ctx, cx, cy, curveCol, 7.5);
+  // Uphill gradient direction arrow!
+  const dir = cbOn ? 1 : -1;
+  if ((cbOn && u < 0.96) || (!cbOn && u > 0.04)) {
+    arrow(ctx, cx + dir * 12, cy - 2, cx + dir * 68, cy - 12, curveCol, 3);
+    ctx.fillStyle = curveCol; ctx.font = '800 11px sans-serif'; ctx.textAlign = cbOn ? 'left' : 'right';
+    ctx.fillText('Gradient pushes uphill!', cx + dir * 74, cy - 8);
+  }
+
+  ctx.fillStyle = '#74a8b0'; ctx.font = '800 10.5px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('◀ Pale Teal (0%)', px0, gy + gh - 7);
+  ctx.fillStyle = '#60a5fa'; ctx.textAlign = 'right';
+  ctx.fillText('Deep Blue (100%) ▶', px1, gy + gh - 7);
+
+  // Bottom-right Final Result card after BOTH moves!
+  rr(ctx, 828, 316, 312, 134, 13, s.errFinal < 3 ? '#10251e' : '#241519', s.errFinal < 3 ? '#34d399' : '#f87171', 1.8);
+  ctx.fillStyle = '#eef4ff'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('Actual Finished Painting (Move 1 + 2)', 846, 340);
+  drawCanvasBox(ctx, 846, 352, 108, 82, s.col, true, false);
+  ctx.fillStyle = s.errFinal < 3 ? '#34d399' : '#fca5a5'; ctx.font = '900 22px sans-serif';
+  ctx.fillText(s.errFinal < 3 ? '100% Crisp!' : `${Math.round(100 * (70 - s.errFinal) / 70)}% Muddy`, 970, 386);
+  ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
+  ctx.fillText(`Total erased: ${(70 - s.errFinal).toFixed(1)} / 70`, 970, 408);
+  ctx.fillText(`Leftover error: ${s.errFinal.toFixed(1)}`, 970, 425);
+}
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  t += dt;
+  if (gliding) {
+    const targetU = cbOn ? 1.0 : 0.0;
+    const diff = targetU - u;
+    if (Math.abs(diff) < 0.004) {
+      u = targetU;
+      gliding = false;
+    } else {
+      u += diff * Math.min(1, dt * 2.8);
+    }
+    updateUI();
+  }
+  drawScene();
+  requestAnimationFrame(loop);
+}
+
+updateUI();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

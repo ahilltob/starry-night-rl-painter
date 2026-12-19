@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How Our RL Painter Works — Interactive Visual Guide</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .tab-btn[aria-selected="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .stage-card[data-active="true"] {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px var(--primary);
+    }
+    canvas {
+      image-rendering: auto;
+    }
+    canvas.pixelated {
+      image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-5xl mx-auto px-4 py-5 space-y-5 min-w-0">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1 min-w-0">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">Interactive Visual Guide</div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">How Our RL Paintbrush AI Learns to Paint</h1>
+        <p class="text-sm text-[var(--muted-foreground)]">
+          Click, drag, and experiment below to see how the spotlight, neural network eyes, curved brush hand, PPO learning loop, and our 10 experiments fit together.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-[var(--muted-foreground)] shrink-0">
+        <span class="px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] font-mono">Pure RL (No Palette Hints)</span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav role="tablist" class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1">
+      <button role="tab" aria-selected="true" data-tab="loop" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
+        1. One Painting Step
+      </button>
+      <button role="tab" aria-selected="false" data-tab="brush" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
+        2. Be the AI (Brush Playground)
+      </button>
+      <button role="tab" aria-selected="false" data-tab="upgrades" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
+        3. Upgrades &amp; PPO vs. SAC vs. NST
+      </button>
+      <button role="tab" aria-selected="false" data-tab="journey" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
+        4. Our 10 Experiments
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: THE PAINTING LOOP ==================== -->
+    <section id="panel-loop" class="tab-panel space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div>
+            <h2 class="text-base font-semibold">Slide Through an Episode: Coarse Wash → 1-Pixel Fine Detail</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Drag the stroke slider to watch how the spotlight shrinks from a giant underpainting window down to a tiny 3×3 micro-detail patch.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="loop-play-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+              Play Zoom-In
+            </button>
+            <button id="loop-step-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">
+              Next Stage
+            </button>
+          </div>
+        </div>
+
+        <!-- Stroke Progress Slider -->
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <label for="stroke-progress" class="text-xs font-medium text-[var(--muted-foreground)] shrink-0">
+            Episode Progress:
+          </label>
+          <input id="stroke-progress" type="range" min="0" max="100" value="28" class="w-full accent-[var(--primary)]" />
+          <div id="stroke-readout" class="text-xs font-mono tabular-nums shrink-0 px-2.5 py-1 rounded bg-[var(--background)] border border-[var(--border)]">
+            Stroke 6,720 / 24,000 · Radius 29 px
+          </div>
+        </div>
+
+        <!-- 4 Clickable Pipeline Stages -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <button data-stage="0" data-active="true" class="stage-card text-left p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] transition cursor-pointer space-y-1">
+            <div class="flex items-center justify-between text-xs font-semibold">
+              <span class="text-[var(--chart-1)]">Step 1 · Spotlight</span>
+              <span class="font-mono text-[var(--muted-foreground)]">WHERE</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">Find the biggest remaining mistake on the canvas and lock a focus window onto it.</p>
+          </button>
+          <button data-stage="1" data-active="false" class="stage-card text-left p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] transition cursor-pointer space-y-1">
+            <div class="flex items-center justify-between text-xs font-semibold">
+              <span class="text-[var(--chart-2)]">Step 2 · AI's Eyes</span>
+              <span class="font-mono text-[var(--muted-foreground)]">SEE</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">Crop that window to 36×36 as 4 stacked sheets: Canvas, Target, Difference, and Zoom Ruler.</p>
+          </button>
+          <button data-stage="2" data-active="false" class="stage-card text-left p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] transition cursor-pointer space-y-1">
+            <div class="flex items-center justify-between text-xs font-semibold">
+              <span class="text-[var(--chart-3)]">Step 3 · AI's Hand</span>
+              <span class="font-mono text-[var(--muted-foreground)]">ACT</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">The 703k-param CNN outputs 11 numbers describing one curved oil brushstroke.</p>
+          </button>
+          <button data-stage="3" data-active="false" class="stage-card text-left p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] transition cursor-pointer space-y-1">
+            <div class="flex items-center justify-between text-xs font-semibold">
+              <span class="text-[var(--chart-4)]">Step 4 · Reward</span>
+              <span class="font-mono text-[var(--muted-foreground)]">LEARN</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">Did the patch get closer to Starry Night? Positive reward reinforces it; negative discourages it.</p>
+          </button>
+        </div>
+
+        <!-- Visual Diagram Area -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-2">
+          <!-- Left: Full Canvas + Spotlight -->
+          <div class="lg:col-span-5 bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">256×256 Canvas + Spotlight Window</span>
+              <span id="spotlight-target-label" class="font-mono text-[var(--muted-foreground)]">Moon &amp; Swirl</span>
+            </div>
+            <canvas id="loop-canvas" width="280" height="220" class="w-full rounded border border-[var(--border)] block"></canvas>
+            <p id="stage-caption" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+          </div>
+
+          <!-- Right: What the Neural Network Sees & Outputs -->
+          <div class="lg:col-span-7 space-y-3">
+            <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold">Inside the AI's Eyes (4 Stacked 36×36 Sheets)</span>
+                <span id="zoom-mode-badge" class="font-mono px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">BILINEAR shrink</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="space-y-1 text-center">
+                  <canvas id="eye-canvas" width="72" height="72" class="w-full aspect-square rounded border border-[var(--border)] block pixelated"></canvas>
+                  <div class="text-xs font-medium">1. Canvas Now</div>
+                  <div class="text-xs text-[var(--muted-foreground)]">3 ch (RGB)</div>
+                </div>
+                <div class="space-y-1 text-center">
+                  <canvas id="eye-target" width="72" height="72" class="w-full aspect-square rounded border border-[var(--border)] block pixelated"></canvas>
+                  <div class="text-xs font-medium">2. Target Photo</div>
+                  <div class="text-xs text-[var(--muted-foreground)]">3 ch (RGB)</div>
+                </div>
+                <div class="space-y-1 text-center">
+                  <canvas id="eye-diff" width="72" height="72" class="w-full aspect-square rounded border border-[var(--border)] block pixelated"></canvas>
+                  <div class="text-xs font-medium">3. Difference</div>
+                  <div class="text-xs text-[var(--muted-foreground)]">3 ch (Residual)</div>
+                </div>
+                <div class="space-y-1 text-center">
+                  <canvas id="eye-scale" width="72" height="72" class="w-full aspect-square rounded border border-[var(--border)] block"></canvas>
+                  <div class="text-xs font-medium">4. Zoom Ruler</div>
+                  <div id="eye-scale-text" class="text-xs font-mono text-[var(--muted-foreground)]">Scale: 0.72</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Reward & Brain Summary -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+                <div class="text-xs font-semibold">AI's Hand Output (11 Numbers)</div>
+                <div id="hand-pills" class="flex flex-wrap gap-1.5 text-xs font-mono"></div>
+                <div class="text-xs text-[var(--muted-foreground)]">
+                  No palette lookup — the CNN predicts all 3 RGB numbers from scratch.
+                </div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+                <div class="text-xs font-semibold">4-Part Score Card (Loss Function)</div>
+                <div class="space-y-1.5 text-xs">
+                  <div class="flex items-center justify-between"><span>Color Closeness (L1)</span><span class="font-mono">30%</span></div>
+                  <div class="flex items-center justify-between"><span>Big-Mistake Penalty (RMSE)</span><span class="font-mono">20%</span></div>
+                  <div class="flex items-center justify-between"><span>Crisp Outlines (Edge L1)</span><span class="font-mono text-[var(--chart-1)]">25%</span></div>
+                  <div class="flex items-center justify-between"><span>Local Structure (SSIM)</span><span class="font-mono text-[var(--chart-2)]">25%</span></div>
+                </div>
+                <div id="reward-banner" class="text-xs font-mono px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)]">
+                  Patch Reward: +4.82 (Stroke kept!)
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: BRUSH PLAYGROUND ==================== -->
+    <section id="panel-brush" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div>
+            <h2 class="text-base font-semibold">Be the Neural Network: Match the Target Patch in 1 Stroke</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Drag the exact controls our RL agent outputs. Watch the live reward jump when your curved stroke hugs the shape and matches its color!
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="preset-patch" class="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+              <option value="moon">Patch: Golden Crescent Moon</option>
+              <option value="swirl">Patch: Blue Sky Swirl</option>
+              <option value="steeple">Patch: Thin Church Steeple</option>
+            </select>
+            <select id="brush-style-select" class="text-xs px-2.5 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+              <option value="bristle">Bristle Brush (5 strands)</option>
+              <option value="smooth">Smooth Curved Brush</option>
+              <option value="triangle">Triangle (Early runs)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- Canvases -->
+          <div class="lg:col-span-6 space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-2.5 space-y-1.5 text-center">
+                <div class="text-xs font-semibold">Your Stroke on Canvas</div>
+                <canvas id="play-canvas" width="200" height="200" class="w-full aspect-square rounded border border-[var(--border)] block"></canvas>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-2.5 space-y-1.5 text-center">
+                <div class="text-xs font-semibold">Target Patch to Match</div>
+                <canvas id="play-target" width="200" height="200" class="w-full aspect-square rounded border border-[var(--border)] block"></canvas>
+              </div>
+            </div>
+
+            <!-- Live Reward Box -->
+            <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold">Live RL Reward (Higher = Better Stroke)</span>
+                <span id="play-reward-val" class="text-sm font-mono font-bold tabular-nums">+0.00</span>
+              </div>
+              <div class="w-full h-2.5 rounded-full bg-[var(--card)] border border-[var(--border)] overflow-hidden">
+                <div id="play-reward-bar" class="h-full transition-all duration-150" style="width: 50%; background: var(--primary);"></div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                <label class="flex items-center gap-2 cursor-pointer text-[var(--muted-foreground)]">
+                  <input id="wobble-toggle" type="checkbox" class="accent-[var(--primary)]" />
+                  Show PPO Exploration Wobble (<span id="wobble-stage-label" class="font-mono">std = 0.55</span>)
+                </label>
+                <div class="flex items-center gap-2">
+                  <button id="wobble-mode-btn" class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-xs cursor-pointer">
+                    Switch Early/Late Wobble
+                  </button>
+                  <button id="ai-best-btn" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium cursor-pointer">
+                    Snap to Good Stroke
+                  </button>
+                </div>
+              </div>
+              <p id="wobble-note" class="text-xs text-[var(--muted-foreground)]">
+                During training, PPO adds random wobble around its predicted stroke to discover better angles and colors, gradually shrinking wobble from 0.55 down to 0.18 as it gains confidence.
+              </p>
+            </div>
+          </div>
+
+          <!-- Sliders -->
+          <div class="lg:col-span-6 bg-[var(--background)] border border-[var(--border)] rounded-lg p-3.5 space-y-3">
+            <div class="text-xs font-semibold pb-1 border-b border-[var(--border)]">The 11 Numbers the AI Controls</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+              <label class="space-y-1">
+                <div class="flex justify-between"><span>Center X</span><span id="val-cx" class="font-mono">0.00</span></div>
+                <input id="sl-cx" type="range" min="-0.8" max="0.8" step="0.02" value="0.06" class="w-full accent-[var(--primary)]" />
+              </label>
+              <label class="space-y-1">
+                <div class="flex justify-between"><span>Center Y</span><span id="val-cy" class="font-mono">0.00</span></div>
+                <input id="sl-cy" type="range" min="-0.8" max="0.8" step="0.02" value="0.00" class="w-full accent-[var(--primary)]" />
+              </label>
+              <label class="space-y-1">
+                <div class="flex justify-between"><span>Stroke Length</span><span id="val-len" class="font-mono">0.62</span></div>
+                <input id="sl-len" type="range" min="0.12" max="0.90" step="0.02" value="0.62" class="w-full accent-[var(--primary)]" />
+              </label>
+              <label class="space-y-1">
+                <div class="flex justify-between"><span>Thickness <span id="thk-tag" class="text-[var(--primary)]">(bristle)</span></span><span id="val-thk" class="font-mono">0.22</span></div>
+                <input id="sl-thk" type="range" min="0.03" max="0.35" step="0.01" value="0.22" class="w-full accent-[var(--primary)]" />
+              </label>
+              <label class="space-y-1">
+                <div class="flex justify-between"><span>Angle (θ)</span><span id="val-ang" class="font-mono">90°</span></div>
+                <input id="sl-ang" type="range" min="-180" max="180" step="2" value="90" class="w-full accent-[var(--primary)]" />
+              </label>
+              <label class="space-y-1">
+                <div class="flex justify-between"><span>Curvature / Bend (κ)</span><span id="val-curv" class="font-mono">0.65</span></div>
+                <input id="sl-curv" type="range" min="-0.95" max="0.95" step="0.05" value="0.65" class="w-full accent-[var(--primary)]" />
+              </label>
+              <label class="space-y-1">
+                <div class="flex justify-between"><span>Opacity (α)</span><span id="val-alpha" class="font-mono">85%</span></div>
+                <input id="sl-alpha" type="range" min="18" max="94" step="2" value="86" class="w-full accent-[var(--primary)]" />
+              </label>
+              <div class="space-y-1">
+                <div class="flex justify-between"><span>Learned Pigment (R, G, B)</span><span id="val-rgb" class="font-mono">242, 198, 52</span></div>
+                <div class="flex items-center gap-2">
+                  <input id="sl-color" type="color" value="#f2c634" class="w-10 h-7 rounded border border-[var(--border)] bg-transparent cursor-pointer" />
+                  <span class="text-[var(--muted-foreground)]">Pick pigment</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: UPGRADES & PPO vs SAC vs NST ==================== -->
+    <section id="panel-upgrades" class="tab-panel hidden space-y-4">
+      <!-- Row 1: Step 1 & Step 2 Visual Demos -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Demo A: Sharp Nearest vs Blurry Bilinear -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div>
+            <div class="text-xs font-semibold text-[var(--chart-1)]">Upgrade 1 · Sharp Zoom + Scale Ruler</div>
+            <h3 class="text-sm font-semibold">Why Micro-Patches Looked Blurry Before</h3>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              When magnifying a tiny 4×4 pixel star or steeple up to 36×36, smooth scaling turns crisp edges into fuzzy mush. Switching to sharp pixel magnification lets the CNN see exact edges.
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-3 text-center">
+            <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-2.5 space-y-1.5">
+              <canvas id="zoom-blurry" width="128" height="128" class="w-full aspect-square rounded border border-[var(--border)] block"></canvas>
+              <div class="text-xs font-medium">Old: BILINEAR Blur</div>
+              <div class="text-xs text-[var(--muted-foreground)]">Edges smeared out</div>
+            </div>
+            <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-2.5 space-y-1.5">
+              <canvas id="zoom-sharp" width="128" height="128" class="w-full aspect-square rounded border border-[var(--border)] block pixelated"></canvas>
+              <div class="text-xs font-medium text-[var(--success)]">New: NEAREST Sharp</div>
+              <div class="text-xs text-[var(--muted-foreground)]">Exact pixels preserved</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Demo B: Mean Pool vs Max+Mean Pool on 1px Church Steeple -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div>
+            <div class="text-xs font-semibold text-[var(--chart-2)]">Upgrade 2 · Max+Mean Spotlight</div>
+            <h3 class="text-sm font-semibold">Why the Thin Church Steeple Got Ignored</h3>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Click cells in the 4×4 error block below to toggle a thin 1-pixel steeple. Averaging 16 pixels dilutes thin lines; adding <strong>max-pooling</strong> keeps sharp lines bright!
+            </p>
+          </div>
+          <div class="grid grid-cols-12 gap-3 items-center">
+            <div class="col-span-6">
+              <div id="steeple-grid" class="grid grid-cols-4 gap-1 aspect-square bg-[var(--background)] p-1.5 rounded-lg border border-[var(--border)]"></div>
+              <div class="text-xs text-center text-[var(--muted-foreground)] mt-1">Click pixels to toggle error</div>
+            </div>
+            <div class="col-span-6 space-y-2.5 text-xs">
+              <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1">
+                <div class="flex justify-between font-medium">
+                  <span>Old (Mean Only)</span>
+                  <span id="pool-mean-val" class="font-mono">0.25</span>
+                </div>
+                <div class="w-full h-2 rounded bg-[var(--card)] overflow-hidden">
+                  <div id="pool-mean-bar" class="h-full" style="width:25%; background: var(--muted-foreground);"></div>
+                </div>
+                <div class="text-[var(--muted-foreground)]">Diluted by 12 calm neighbors</div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--primary)] space-y-1">
+                <div class="flex justify-between font-medium">
+                  <span>New (Max + Mean)</span>
+                  <span id="pool-maxmean-val" class="font-mono text-[var(--primary)]">0.63</span>
+                </div>
+                <div class="w-full h-2 rounded bg-[var(--card)] overflow-hidden">
+                  <div id="pool-maxmean-bar" class="h-full" style="width:63%; background: var(--primary);"></div>
+                </div>
+                <div class="text-[var(--muted-foreground)]">Spotlight locks onto thin lines!</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: PPO vs SAC vs Neural Style Transfer Visual Landscape -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+          <div>
+            <div class="text-xs font-semibold text-[var(--chart-3)]">How Different AI Methods Find the Best Stroke / Image</div>
+            <h3 class="text-sm sm:text-base font-semibold">Neural Style Transfer vs. PPO (Ours) vs. SAC (Off-Policy)</h3>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Imagine searching a valley for the lowest-error stroke (the bright target dot). Hit <strong>Step Once</strong> or <strong>Animate</strong> to watch how differently each method moves!
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="opt-step-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">Step Once</button>
+            <button id="opt-run-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Animate</button>
+            <button id="opt-reset-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--background)] border border-[var(--border)] cursor-pointer">Reset</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-semibold">
+              <span>Andrew Ng's Style Transfer</span>
+              <span class="font-mono text-[var(--chart-2)]">Direct Math</span>
+            </div>
+            <canvas id="opt-nst" width="220" height="170" class="w-full rounded border border-[var(--border)] block"></canvas>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              <strong>Has exact calculus arrows.</strong> Backprop points every pixel straight downhill. Super fast, but only works when the math is differentiable (no black-box brush).
+            </p>
+          </div>
+          <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-semibold">
+              <span>PPO (What We Built)</span>
+              <span class="font-mono text-[var(--chart-1)]">Trial &amp; Error</span>
+            </div>
+            <canvas id="opt-ppo" width="220" height="170" class="w-full rounded border border-[var(--border)] block"></canvas>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              <strong>No calculus through the brush.</strong> Fires a cloud of random guesses, checks which ones improved the patch, nudges slightly toward the winners, then discards old tries.
+            </p>
+          </div>
+          <div class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs font-semibold">
+              <span>SAC (Optional Step 3)</span>
+              <span class="font-mono text-[var(--chart-3)]">Learned Map</span>
+            </div>
+            <canvas id="opt-sac" width="220" height="170" class="w-full rounded border border-[var(--border)] block"></canvas>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              <strong>Remembers past strokes in a buffer</strong>, fits a smooth "critic map" of the valley, and slides straight down that learned map — combining black-box brushes with smooth gradients.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: OUR 10 EXPERIMENTS ==================== -->
+    <section id="panel-journey" class="tab-panel hidden space-y-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+          <div>
+            <h2 class="text-base font-semibold">Our Real Experiment Journey: From 18.2% → 70.3% Honest SSIM</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Click any experiment bar below to inspect what changed and what we learned from it.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-xs shrink-0">
+            <button data-metric="ssim128" class="metric-btn px-2.5 py-1 rounded-lg border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">@128px SSIM</button>
+            <button data-metric="r2" class="metric-btn px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] cursor-pointer">@128px R²</button>
+          </div>
+        </div>
+
+        <!-- Interactive SVG Chart -->
+        <div class="w-full overflow-x-auto">
+          <div id="journey-chart" class="min-w-[600px]"></div>
+        </div>
+
+        <!-- Selected Experiment Detail Card -->
+        <div id="exp-detail" class="bg-[var(--background)] border border-[var(--border)] rounded-lg p-4 space-y-2"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // ---------- Theme Helper ----------
+    function cssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
+    }
+
+    // ---------- Tab Switching ----------
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+    function activateTab(tabId) {
+      tabBtns.forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tabId ? 'true' : 'false'));
+      tabPanels.forEach(p => p.classList.toggle('hidden', p.id !== 'panel-' + tabId));
+      redrawAll();
+    }
+    tabBtns.forEach(btn => btn.addEventListener('click', () => activateTab(btn.dataset.tab)));
+
+    // ---------- Procedural Mini Starry Night Renderer ----------
+    // Draws a clean iconic Starry Night reference onto any canvas context (w x h)
+    function drawStarryNight(ctx, w, h, detailLevel = 1.0) {
+      // Sky gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.78);
+      sky.addColorStop(0, '#1c3c72');
+      sky.addColorStop(0.45, '#2b6194');
+      sky.addColorStop(0.85, '#427ea3');
+      sky.addColorStop(1, '#9abfa8');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      if (detailLevel < 0.15) {
+        // Early underpainting washes
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = 'rgba(30,68,118,0.65)';
+        ctx.beginPath(); ctx.ellipse(w*0.55, h*0.35, w*0.42, h*0.30, -0.2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'rgba(26,56,42,0.75)';
+        ctx.beginPath(); ctx.ellipse(w*0.18, h*0.65, w*0.16, h*0.38, 0.05, 0, Math.PI*2); ctx.fill();
+        return;
+      }
+
+      // Pale sweeping ridge on right
+      ctx.strokeStyle = '#b9d4b4';
+      ctx.lineWidth = h * 0.09;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.35, h * 0.68);
+      ctx.quadraticCurveTo(w * 0.68, h * 0.62, w * 1.02, h * 0.42);
+      ctx.stroke();
+
+      // Central Van Gogh swirl
+      if (detailLevel >= 0.35) {
+        const swirls = [
+          { col: '#7db1cc', lw: 0.065 },
+          { col: '#3b73a8', lw: 0.032 },
+          { col: '#c2dddc', lw: 0.018 },
+        ];
+        swirls.forEach((s, idx) => {
+          ctx.strokeStyle = s.col;
+          ctx.lineWidth = Math.max(1.5, h * s.lw * (detailLevel > 0.7 ? 1 : 1.25));
+          ctx.beginPath();
+          ctx.moveTo(w * 0.25, h * 0.38);
+          ctx.bezierCurveTo(w * 0.48, h * 0.18, w * 0.70, h * 0.36, w * 0.52, h * 0.48);
+          ctx.bezierCurveTo(w * 0.42, h * 0.54, w * 0.44, h * 0.38, w * 0.55, h * 0.37);
+          ctx.stroke();
+        });
+      }
+
+      // Moon halo + golden crescent
+      const mx = w * 0.86, my = h * 0.20, mr = h * 0.14;
+      ctx.fillStyle = 'rgba(220, 224, 130, 0.45)';
+      ctx.beginPath(); ctx.arc(mx, my, mr * 1.35, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e7d568';
+      ctx.beginPath(); ctx.arc(mx, my, mr * 0.92, 0, Math.PI * 2); ctx.fill();
+      if (detailLevel >= 0.55) {
+        ctx.fillStyle = '#f2b824';
+        ctx.beginPath(); ctx.arc(mx, my, mr * 0.62, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#d4d67c';
+        ctx.beginPath(); ctx.arc(mx + mr * 0.25, my - mr * 0.08, mr * 0.46, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Stars
+      const stars = [
+        [0.09, 0.07, 0.055], [0.22, 0.19, 0.048], [0.43, 0.09, 0.04],
+        [0.61, 0.11, 0.052], [0.71, 0.27, 0.042], [0.35, 0.57, 0.085]
+      ];
+      stars.forEach(([sx, sy, sr]) => {
+        ctx.fillStyle = 'rgba(235, 240, 175, 0.45)';
+        ctx.beginPath(); ctx.arc(w*sx, h*sy, h*sr*1.3, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#f8f2b0';
+        ctx.beginPath(); ctx.arc(w*sx, h*sy, h*sr*0.65, 0, Math.PI*2); ctx.fill();
+      });
+
+      // Rolling dark cobalt hills
+      ctx.fillStyle = '#1e355e';
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.78);
+      ctx.quadraticCurveTo(w * 0.48, h * 0.66, w * 0.74, h * 0.66);
+      ctx.quadraticCurveTo(w * 0.90, h * 0.56, w, h * 0.53);
+      ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+      ctx.fill();
+
+      // Village houses + church steeple
+      ctx.fillStyle = '#2d475e';
+      ctx.fillRect(w * 0.35, h * 0.80, w * 0.65, h * 0.20);
+      if (detailLevel >= 0.65) {
+        // Church steeple
+        ctx.fillStyle = '#8aa2b0';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.56, h * 0.64);
+        ctx.lineTo(w * 0.578, h * 0.85);
+        ctx.lineTo(w * 0.542, h * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        // Lit village windows
+        ctx.fillStyle = '#f7d559';
+        [[0.46,0.88],[0.52,0.91],[0.62,0.89],[0.70,0.92],[0.78,0.87],[0.66,0.84]].forEach(([vx,vy]) => {
+          ctx.fillRect(w*vx, h*vy, Math.max(2, w*0.018), Math.max(2, h*0.022));
+        });
+      }
+
+      // Flaming dark cypress tree on left
+      ctx.fillStyle = '#143326';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.08, h);
+      ctx.quadraticCurveTo(w * 0.11, h * 0.52, w * 0.165, h * 0.09);
+      ctx.quadraticCurveTo(w * 0.20, h * 0.44, w * 0.28, h * 0.65);
+      ctx.quadraticCurveTo(w * 0.35, h * 0.82, w * 0.38, h);
+      ctx.closePath();
+      ctx.fill();
+      if (detailLevel >= 0.5) {
+        ctx.strokeStyle = '#3d2f22';
+        ctx.lineWidth = Math.max(1.5, w * 0.012);
+        ctx.beginPath();
+        ctx.moveTo(w * 0.17, h * 0.96);
+        ctx.quadraticCurveTo(w * 0.14, h * 0.60, w * 0.165, h * 0.22);
+        ctx.stroke();
+      }
+    }
+
+    // ---------- TAB 1: PAINTING LOOP ----------
+    let activeStage = 0;
+    let loopPlaying = false;
+    let loopTimer = null;
+
+    const stageCaptions = [
+      'Stage 1 (Spotlight): The environment compares the canvas to Starry Night, builds a mistake heatmap, and places a yellow spotlight window over the worst remaining error.',
+      'Stage 2 (AI Eyes): Only what is inside that spotlight gets cropped to 36×36 and stacked into 4 sheets — Canvas, Target, Difference, and the Zoom Ruler telling the CNN its exact scale.',
+      'Stage 3 (AI Hand): Looking only at those 36×36 sheets, our 703k-param neural network outputs 11 numbers defining one curved 5-bristle oil brushstroke.',
+      'Stage 4 (Reward & Learn): We composite that stroke onto the patch and measure how much our 4-part loss dropped. Positive drop = reward! PPO nudges the network toward higher-reward strokes.'
+    ];
+
+    // Focus spots that move logically from coarse sky -> moon -> swirl -> church steeple as progress increases
+    function getLoopFocus(p) {
+      if (p < 20) return { fx: 0.50, fy: 0.48, name: 'Coarse Sky & Cypress Wash', stroke: [0.05, -0.05, 0.78, 0.30, -25, 0.35, '#2b6194', 0.48], reward: '+11.4' };
+      if (p < 45) return { fx: 0.84, fy: 0.22, name: 'Golden Moon Halo', stroke: [0.04, 0.02, 0.64, 0.22, 85, 0.72, '#e8be38', 0.64], reward: '+6.9' };
+      if (p < 72) return { fx: 0.50, fy: 0.38, name: 'Center Van Gogh Swirl', stroke: [0.00, 0.02, 0.70, 0.14, -18, 0.85, '#8ac0d8', 0.72], reward: '+4.8' };
+      return { fx: 0.56, fy: 0.74, name: '1-Pixel Church Steeple', stroke: [0.00, 0.00, 0.65, 0.04, 90, 0.08, '#9cb5c2', 0.88], reward: '+3.2' };
+    }
+
+    // Offscreen reference & simulated canvas for Tab 1
+    const offTarget = document.createElement('canvas'); offTarget.width = 280; offTarget.height = 220;
+    const offCanvas = document.createElement('canvas'); offCanvas.width = 280; offCanvas.height = 220;
+
+    function drawLoop() {
+      const p = Number(document.getElementById('stroke-progress').value);
+      const frac = p / 100;
+      const strokeNum = Math.max(1, Math.round(frac * 24000));
+      const maxR = 112, minR = 1.0;
+      const rPx = maxR * Math.pow(minR / maxR, frac);
+      document.getElementById('stroke-readout').textContent =
+        `Stroke ${strokeNum.toLocaleString()} / 24,000 · Radius ${rPx < 10 ? rPx.toFixed(1) : Math.round(rPx)} px`;
+
+      const focus = getLoopFocus(p);
+      document.getElementById('spotlight-target-label').textContent = focus.name;
+      document.getElementById('stage-caption').textContent = stageCaptions[activeStage];
+
+      // Render offscreen full target & partially painted canvas
+      const tCtx = offTarget.getContext('2d');
+      drawStarryNight(tCtx, 280, 220, 1.0);
+      const cCtx = offCanvas.getContext('2d');
+      drawStarryNight(cCtx, 280, 220, Math.min(0.95, 0.1 + frac * 0.9));
+
+      // Main loop canvas
+      const mainC = document.getElementById('loop-canvas');
+      const ctx = mainC.getContext('2d');
+      ctx.clearRect(0, 0, 280, 220);
+      ctx.drawImage(offCanvas, 0, 0);
+
+      // Spotlight box scaled to 280x220 display
+      const boxW = Math.max(18, Math.min(240, (rPx / 128) * 240));
+      const bx = Math.max(4, Math.min(280 - boxW - 4, focus.fx * 280 - boxW / 2));
+      const by = Math.max(4, Math.min(220 - boxW - 4, focus.fy * 220 - boxW / 2));
+
+      // Dim outside spotlight slightly when viewing stages 0-3
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(0, 0, 280, by);
+      ctx.fillRect(0, by + boxW, 280, 220 - (by + boxW));
+      ctx.fillRect(0, by, bx, boxW);
+      ctx.fillRect(bx + boxW, by, 280 - (bx + boxW), boxW);
+
+      // Highlight box border
+      ctx.strokeStyle = activeStage === 0 ? '#facc15' : cssVar('--primary');
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(bx, by, boxW, boxW);
+
+      // If stage >= 2, preview curved stroke inside spotlight!
+      if (activeStage >= 2) {
+        const s = focus.stroke;
+        drawBezierStroke(ctx, bx + boxW/2 + s[0]*boxW, by + boxW/2 + s[1]*boxW,
+          s[2]*boxW*0.45, Math.max(1.5, s[3]*boxW*0.35), s[4]*Math.PI/180, s[5], s[6], s[7], 'bristle');
+      }
+
+      // Populate the 4 Eyes canvases
+      const isSharp = rPx < 18;
+      document.getElementById('zoom-mode-badge').textContent = isSharp ? 'NEAREST sharp pixels' : 'BILINEAR downscale';
+
+      const eyeC = document.getElementById('eye-canvas').getContext('2d');
+      const eyeT = document.getElementById('eye-target').getContext('2d');
+      const eyeD = document.getElementById('eye-diff').getContext('2d');
+      const eyeS = document.getElementById('eye-scale').getContext('2d');
+
+      eyeC.imageSmoothingEnabled = !isSharp;
+      eyeT.imageSmoothingEnabled = !isSharp;
+      eyeC.clearRect(0, 0, 72, 72);
+      eyeT.clearRect(0, 0, 72, 72);
+      eyeC.drawImage(offCanvas, bx, by, boxW, boxW, 0, 0, 72, 72);
+      eyeT.drawImage(offTarget, bx, by, boxW, boxW, 0, 0, 72, 72);
+
+      // Difference sheet
+      const cImg = eyeC.getImageData(0, 0, 72, 72);
+      const tImg = eyeT.getImageData(0, 0, 72, 72);
+      const dImg = eyeD.createImageData(72, 72);
+      for (let i = 0; i < cImg.data.length; i += 4) {
+        dImg.data[i]   = Math.max(0, Math.min(255, 128 + (tImg.data[i]   - cImg.data[i])   * 1.4));
+        dImg.data[i+1] = Math.max(0, Math.min(255, 128 + (tImg.data[i+1] - cImg.data[i+1]) * 1.4));
+        dImg.data[i+2] = Math.max(0, Math.min(255, 128 + (tImg.data[i+2] - cImg.data[i+2]) * 1.4));
+        dImg.data[i+3] = 255;
+      }
+      eyeD.putImageData(dImg, 0, 0);
+
+      // Scale ruler sheet
+      const logNorm = (Math.log(Math.max(0.75, rPx)) - Math.log(0.75)) / (Math.log(112) - Math.log(0.75));
+      const gVal = Math.round(Math.max(0, Math.min(1, logNorm)) * 255);
+      eyeS.fillStyle = `rgb(${gVal},${gVal},${gVal})`;
+      eyeS.fillRect(0, 0, 72, 72);
+      eyeS.fillStyle = gVal > 128 ? '#111' : '#f5f5f5';
+      eyeS.font = 'bold 13px monospace';
+      eyeS.textAlign = 'center';
+      eyeS.textBaseline = 'middle';
+      eyeS.fillText(`${rPx < 10 ? rPx.toFixed(1) : Math.round(rPx)}px`, 36, 36);
+      document.getElementById('eye-scale-text').textContent = `Norm: ${logNorm.toFixed(2)}`;
+
+      // Hand 11-number pills
+      const st = focus.stroke;
+      const pills = [
+        `x:${st[0]}`, `y:${st[1]}`, `len:${st[2]}`, `thk:${st[3]}`,
+        `θ:${st[4]}°`, `bend:${st[5]}`, `color:${st[6]}`, `α:${Math.round(st[7]*100)}%`
+      ];
+      document.getElementById('hand-pills').innerHTML = pills.map(t =>
+        `<span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">${t}</span>`
+      ).join('');
+      document.getElementById('reward-banner').textContent = `Patch Reward: ${focus.reward} (${activeStage === 3 ? 'PPO reinforces this!' : 'Loss reduced'})`;
+    }
+
+    document.getElementById('stroke-progress').addEventListener('input', drawLoop);
+    document.querySelectorAll('.stage-card').forEach(card => {
+      card.addEventListener('click', () => {
+        activeStage = Number(card.dataset.stage);
+        document.querySelectorAll('.stage-card').forEach(c => c.dataset.active = (Number(c.dataset.stage) === activeStage ? 'true' : 'false'));
+        drawLoop();
+      });
+    });
+    document.getElementById('loop-step-btn').addEventListener('click', () => {
+      activeStage = (activeStage + 1) % 4;
+      document.querySelectorAll('.stage-card').forEach(c => c.dataset.active = (Number(c.dataset.stage) === activeStage ? 'true' : 'false'));
+      drawLoop();
+    });
+    document.getElementById('loop-play-btn').addEventListener('click', () => {
+      const btn = document.getElementById('loop-play-btn');
+      if (loopPlaying) {
+        clearInterval(loopTimer); loopPlaying = false; btn.textContent = 'Play Zoom-In';
+        return;
+      }
+      loopPlaying = true; btn.textContent = 'Pause';
+      const slider = document.getElementById('stroke-progress');
+      if (Number(slider.value) >= 98) slider.value = 0;
+      loopTimer = setInterval(() => {
+        const next = Number(slider.value) + 2;
+        if (next > 100) {
+          clearInterval(loopTimer); loopPlaying = false; btn.textContent = 'Play Zoom-In';
+        } else {
+          slider.value = next;
+          drawLoop();
+        }
+      }, 90);
+    });
+
+    // ---------- Curved Brushstroke Renderer (shared by Tab 1 & Tab 2) ----------
+    function drawBezierStroke(ctx, cx, cy, halfLen, thickness, theta, curvature, colorHex, alpha, style) {
+      ctx.save();
+      if (style === 'triangle') {
+        const aspect = Math.max(0.22, Math.min(1.0, thickness / Math.max(1, halfLen) * 2.6));
+        const skew = curvature * 0.75;
+        const pts = [
+          [-halfLen, -halfLen * aspect * 0.6],
+          [halfLen, -halfLen * aspect * 0.6],
+          [skew * halfLen, halfLen * aspect * 1.1]
+        ];
+        const ct = Math.cos(theta), st = Math.sin(theta);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = colorHex;
+        ctx.beginPath();
+        pts.forEach(([lx, ly], i) => {
+          const px = cx + lx * ct - ly * st;
+          const py = cy + lx * st + ly * ct;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      const ct = Math.cos(theta), st = Math.sin(theta);
+      const p0x = cx - halfLen * ct, p0y = cy - halfLen * st;
+      const p2x = cx + halfLen * ct, p2y = cy + halfLen * st;
+      const p1x = cx - curvature * halfLen * st;
+      const p1y = cy + curvature * halfLen * ct;
+
+      const N = 16;
+      const bx = [], by = [], nx = [], ny = [], rad = [];
+      for (let i = 0; i <= N; i++) {
+        const t = i / N, omt = 1 - t;
+        bx.push(omt*omt*p0x + 2*omt*t*p1x + t*t*p2x);
+        by.push(omt*omt*p0y + 2*omt*t*p1y + t*t*p2y);
+        const tx = 2*omt*(p1x - p0x) + 2*t*(p2x - p1x);
+        const ty = 2*omt*(p1y - p0y) + 2*t*(p2y - p1y);
+        const tn = Math.hypot(tx, ty) + 1e-6;
+        nx.push(-ty / tn); ny.push(tx / tn);
+        rad.push(Math.max(0.8, thickness * (0.42 + 0.58 * Math.sin(Math.PI * t))));
+      }
+
+      if (thickness < 2.2) {
+        // 1-pixel hairline fine-liner mode
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = colorHex;
+        ctx.lineWidth = Math.max(1.5, thickness * 1.2);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p0x, p0y); ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      // Draw tapered ribbon helper
+      function fillRibbon(opScale) {
+        ctx.globalAlpha = alpha * opScale;
+        ctx.fillStyle = colorHex;
+        ctx.beginPath();
+        for (let i = 0; i <= N; i++) {
+          const x = bx[i] + nx[i]*rad[i], y = by[i] + ny[i]*rad[i];
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        for (let i = N; i >= 0; i--) {
+          ctx.lineTo(bx[i] - nx[i]*rad[i], by[i] - ny[i]*rad[i]);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath(); ctx.arc(bx[0], by[0], rad[0], 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(bx[N], by[N], rad[N], 0, Math.PI*2); ctx.fill();
+      }
+
+      if (style === 'bristle') {
+        fillRibbon(0.38);
+        const strands = [[-0.72,0.68,1,N-1],[-0.36,0.90,0,N],[0,1.0,0,N],[0.36,0.88,0,N],[0.72,0.66,1,N-1]];
+        ctx.strokeStyle = colorHex;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        strands.forEach(([frac, wOp, s0, s1]) => {
+          ctx.globalAlpha = alpha * wOp;
+          ctx.lineWidth = Math.max(1.5, thickness * 0.34);
+          ctx.beginPath();
+          for (let i = s0; i <= s1; i++) {
+            const x = bx[i] + nx[i] * frac * rad[i];
+            const y = by[i] + ny[i] * frac * rad[i];
+            if (i === s0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        });
+      } else {
+        fillRibbon(1.0);
+      }
+      ctx.restore();
+    }
+
+    // ---------- TAB 2: BRUSH PLAYGROUND ----------
+    let wobbleEarly = true;
+    const patchPresets = {
+      moon: {
+        bg: '#2c588c',
+        drawTarget: (ctx) => {
+          ctx.fillStyle = '#2c588c'; ctx.fillRect(0, 0, 200, 200);
+          drawBezierStroke(ctx, 112, 100, 62, 19, Math.PI/2, 0.72, '#f2c634', 0.92, 'bristle');
+        },
+        best: { cx: 0.12, cy: 0.00, len: 0.62, thk: 0.22, ang: 90, curv: 0.72, alpha: 92, color: '#f2c634' }
+      },
+      swirl: {
+        bg: '#254f82',
+        drawTarget: (ctx) => {
+          ctx.fillStyle = '#254f82'; ctx.fillRect(0, 0, 200, 200);
+          drawBezierStroke(ctx, 100, 104, 74, 14, -22 * Math.PI/180, -0.78, '#9cd0e0', 0.88, 'bristle');
+        },
+        best: { cx: 0.00, cy: 0.04, len: 0.74, thk: 0.14, ang: -22, curv: -0.78, alpha: 88, color: '#9cd0e0' }
+      },
+      steeple: {
+        bg: '#233b63',
+        drawTarget: (ctx) => {
+          ctx.fillStyle = '#233b63'; ctx.fillRect(0, 0, 200, 200);
+          drawBezierStroke(ctx, 100, 100, 72, 2.0, Math.PI/2, 0.0, '#c8d6dc', 0.94, 'smooth');
+        },
+        best: { cx: 0.00, cy: 0.00, len: 0.72, thk: 0.03, ang: 90, curv: 0.0, alpha: 94, color: '#c8d6dc' }
+      }
+    };
+
+    function drawPlayground() {
+      const presetKey = document.getElementById('preset-patch').value;
+      const style = document.getElementById('brush-style-select').value;
+      const preset = patchPresets[presetKey];
+
+      const tC = document.getElementById('play-target');
+      const tCtx = tC.getContext('2d');
+      preset.drawTarget(tCtx);
+
+      const pC = document.getElementById('play-canvas');
+      const pCtx = pC.getContext('2d');
+      pCtx.fillStyle = preset.bg;
+      pCtx.fillRect(0, 0, 200, 200);
+
+      // Compute baseline loss before stroke
+      const tData = tCtx.getImageData(0, 0, 200, 200).data;
+      const baseData = pCtx.getImageData(0, 0, 200, 200).data;
+      let baseL1 = 0;
+      for (let i = 0; i < tData.length; i += 16) {
+        baseL1 += Math.abs(baseData[i]-tData[i]) + Math.abs(baseData[i+1]-tData[i+1]) + Math.abs(baseData[i+2]-tData[i+2]);
+      }
+
+      const cxN = Number(document.getElementById('sl-cx').value);
+      const cyN = Number(document.getElementById('sl-cy').value);
+      const lenN = Number(document.getElementById('sl-len').value);
+      const thkN = Number(document.getElementById('sl-thk').value);
+      const angDeg = Number(document.getElementById('sl-ang').value);
+      const curvN = Number(document.getElementById('sl-curv').value);
+      const alphaN = Number(document.getElementById('sl-alpha').value) / 100;
+      const colHex = document.getElementById('sl-color').value;
+
+      document.getElementById('val-cx').textContent = cxN.toFixed(2);
+      document.getElementById('val-cy').textContent = cyN.toFixed(2);
+      document.getElementById('val-len').textContent = lenN.toFixed(2);
+      document.getElementById('val-thk').textContent = thkN.toFixed(2);
+      document.getElementById('val-ang').textContent = `${angDeg}°`;
+      document.getElementById('val-curv').textContent = curvN.toFixed(2);
+      document.getElementById('val-alpha').textContent = `${Math.round(alphaN*100)}%`;
+      const rInt = parseInt(colHex.slice(1,3),16), gInt = parseInt(colHex.slice(3,5),16), bInt = parseInt(colHex.slice(5,7),16);
+      document.getElementById('val-rgb').textContent = `${rInt}, ${gInt}, ${bInt}`;
+
+      const halfLen = lenN * 100;
+      const thickness = thkN * 88;
+      document.getElementById('thk-tag').textContent = thickness < 4 ? '(1px fine-liner!)' : (style === 'bristle' ? '(5 bristles)' : `(${style})`);
+
+      // Optional exploration wobble ghosts
+      if (document.getElementById('wobble-toggle').checked) {
+        const std = wobbleEarly ? 0.55 : 0.16;
+        const ghosts = [[-1,0.5,1,-0.8],[0.8,-0.9,-0.6,0.7],[-0.6,-0.7,0.9,0.5],[0.9,0.8,-0.8,-0.6]];
+        ghosts.forEach(([gx, gy, ga, gc]) => {
+          drawBezierStroke(pCtx,
+            100 + (cxN + gx*std*0.35)*100,
+            100 + (cyN + gy*std*0.35)*100,
+            Math.max(12, halfLen*(1 + gc*std*0.25)),
+            Math.max(1.5, thickness),
+            (angDeg + ga*std*50)*Math.PI/180,
+            curvN + gc*std*0.5,
+            colHex, 0.20, style
+          );
+        });
+      }
+
+      // Draw actual user stroke
+      drawBezierStroke(pCtx, 100 + cxN*100, 100 + cyN*100, halfLen, thickness, angDeg*Math.PI/180, curvN, colHex, alphaN, style);
+
+      // Compute post-stroke reward
+      const curData = pCtx.getImageData(0, 0, 200, 200).data;
+      let curL1 = 0;
+      for (let i = 0; i < tData.length; i += 16) {
+        curL1 += Math.abs(curData[i]-tData[i]) + Math.abs(curData[i+1]-tData[i+1]) + Math.abs(curData[i+2]-tData[i+2]);
+      }
+      const norm = (tData.length / 16) * 3 * 255;
+      const reward = ((baseL1 - curL1) / norm) * 100;
+      const maxGain = (baseL1 / norm) * 100;
+      const pct = Math.max(0, Math.min(100, 50 + (reward / Math.max(0.5, maxGain)) * 50));
+
+      const rEl = document.getElementById('play-reward-val');
+      rEl.textContent = `${reward >= 0 ? '+' : ''}${reward.toFixed(2)}`;
+      rEl.style.color = reward >= 0 ? cssVar('--success') : cssVar('--error');
+      const bar = document.getElementById('play-reward-bar');
+      bar.style.width = `${pct}%`;
+      bar.style.background = reward >= 0 ? cssVar('--success') : cssVar('--error');
+    }
+
+    function applyPreset(key) {
+      const b = patchPresets[key].best;
+      document.getElementById('sl-cx').value = b.cx;
+      document.getElementById('sl-cy').value = b.cy;
+      document.getElementById('sl-len').value = b.len;
+      document.getElementById('sl-thk').value = b.thk;
+      document.getElementById('sl-ang').value = b.ang;
+      document.getElementById('sl-curv').value = b.curv;
+      document.getElementById('sl-alpha').value = b.alpha;
+      document.getElementById('sl-color').value = b.color;
+      drawPlayground();
+    }
+
+    ['sl-cx','sl-cy','sl-len','sl-thk','sl-ang','sl-curv','sl-alpha','sl-color','wobble-toggle','brush-style-select']
+      .forEach(id => document.getElementById(id).addEventListener('input', drawPlayground));
+    document.getElementById('preset-patch').addEventListener('change', drawPlayground);
+    document.getElementById('ai-best-btn').addEventListener('click', () => applyPreset(document.getElementById('preset-patch').value));
+    document.getElementById('wobble-mode-btn').addEventListener('click', () => {
+      wobbleEarly = !wobbleEarly;
+      document.getElementById('wobble-stage-label').textContent = wobbleEarly ? 'std = 0.55 (Early)' : 'std = 0.18 (Late)';
+      document.getElementById('wobble-toggle').checked = true;
+      drawPlayground();
+    });
+
+    // ---------- TAB 3: UPGRADE VISUAL DEMOS ----------
+    // 3A: Blurry Bilinear vs Sharp Nearest on 4x4 Star/Steeple Patch
+    function drawZoomCompare() {
+      const tiny = document.createElement('canvas'); tiny.width = 4; tiny.height = 4;
+      const tc = tiny.getContext('2d');
+      const colors = [
+        ['#1e3660','#203966','#d9e8ec','#1e3660'],
+        ['#1e3660','#234272','#f7e480','#203966'],
+        ['#1d3258','#254578','#dce8ec','#1d3258'],
+        ['#1b2e52','#284c82','#b8ced8','#1b2e52'],
+      ];
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+        tc.fillStyle = colors[y][x]; tc.fillRect(x, y, 1, 1);
+      }
+      const bCtx = document.getElementById('zoom-blurry').getContext('2d');
+      bCtx.imageSmoothingEnabled = true; bCtx.imageSmoothingQuality = 'high';
+      bCtx.clearRect(0, 0, 128, 128); bCtx.drawImage(tiny, 0, 0, 128, 128);
+
+      const sCtx = document.getElementById('zoom-sharp').getContext('2d');
+      sCtx.imageSmoothingEnabled = false;
+      sCtx.clearRect(0, 0, 128, 128); sCtx.drawImage(tiny, 0, 0, 128, 128);
+    }
+
+    // 3B: Interactive 4x4 Steeple Pooling Grid
+    const steepleErrors = [
+      0.0, 1.0, 0.0, 0.0,
+      0.0, 1.0, 0.0, 0.0,
+      0.0, 1.0, 0.0, 0.0,
+      0.0, 1.0, 0.0, 0.0,
+    ];
+    function renderSteepleGrid() {
+      const container = document.getElementById('steeple-grid');
+      container.innerHTML = '';
+      steepleErrors.forEach((v, idx) => {
+        const cell = document.createElement('button');
+        cell.className = 'rounded border border-[var(--border)] font-mono text-xs font-semibold flex items-center justify-center cursor-pointer transition';
+        cell.style.background = v > 0.5 ? '#eab308' : 'var(--card)';
+        cell.style.color = v > 0.5 ? '#111' : 'var(--muted-foreground)';
+        cell.textContent = v > 0.5 ? '1.0' : '0.0';
+        cell.addEventListener('click', () => {
+          steepleErrors[idx] = steepleErrors[idx] > 0.5 ? 0.0 : 1.0;
+          renderSteepleGrid();
+        });
+        container.appendChild(cell);
+      });
+      const mean = steepleErrors.reduce((a, b) => a + b, 0) / 16;
+      const mx = Math.max(...steepleErrors);
+      const maxMean = 0.5 * mean + 0.5 * mx;
+      document.getElementById('pool-mean-val').textContent = mean.toFixed(2);
+      document.getElementById('pool-mean-bar').style.width = `${Math.round(mean * 100)}%`;
+      document.getElementById('pool-maxmean-val').textContent = maxMean.toFixed(2);
+      document.getElementById('pool-maxmean-bar').style.width = `${Math.round(maxMean * 100)}%`;
+    }
+
+    // 3C: Optimization Landscape (NST vs PPO vs SAC)
+    const goal = { x: 162, y: 54 };
+    let optState = null;
+    let optTimer = null;
+    function resetOpt() {
+      if (optTimer) { clearInterval(optTimer); optTimer = null; }
+      optState = {
+        nst: { x: 42, y: 136, trail: [{ x: 42, y: 136 }] },
+        ppo: { x: 42, y: 136, trail: [{ x: 42, y: 136 }], cloud: [], std: 28 },
+        sac: { x: 42, y: 136, trail: [{ x: 42, y: 136 }], buffer: [] },
+        step: 0,
+      };
+      drawOptCanvases();
+    }
+    function stepOpt() {
+      optState.step++;
+      // NST: exact gradient descent straight downhill
+      {
+        const s = optState.nst;
+        const dx = goal.x - s.x, dy = goal.y - s.y;
+        s.x += dx * 0.28; s.y += dy * 0.28;
+        s.trail.push({ x: s.x, y: s.y });
+      }
+      // PPO: noisy Gaussian cloud, nudge toward best samples
+      {
+        const s = optState.ppo;
+        s.cloud = [];
+        let wx = 0, wy = 0, wSum = 0;
+        const curDist = Math.hypot(goal.x - s.x, goal.y - s.y);
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2 + optState.step * 0.7;
+          const r = s.std * (0.45 + 0.55 * ((i * 7 + optState.step * 3) % 10) / 10);
+          const px = s.x + Math.cos(ang) * r;
+          const py = s.y + Math.sin(ang) * r;
+          const d = Math.hypot(goal.x - px, goal.y - py);
+          const adv = curDist - d;
+          s.cloud.push({ x: px, y: py, good: adv > 0 });
+          if (adv > 0) { wx += (px - s.x) * adv; wy += (py - s.y) * adv; wSum += adv; }
+        }
+        if (wSum > 0) {
+          const stepScale = Math.min(1.0, 14 / (Math.hypot(wx/wSum, wy/wSum) + 1e-6));
+          s.x += (wx / wSum) * stepScale;
+          s.y += (wy / wSum) * stepScale;
+        }
+        s.std = Math.max(7, s.std * 0.91);
+        s.trail.push({ x: s.x, y: s.y });
+      }
+      // SAC: stores buffer samples, smoothly follows learned bowl gradient
+      {
+        const s = optState.sac;
+        for (let i = 0; i < 3; i++) {
+          const ang = optState.step * 1.9 + i * 2.1;
+          s.buffer.push({ x: s.x + Math.cos(ang)*16, y: s.y + Math.sin(ang)*16 });
+        }
+        if (s.buffer.length > 32) s.buffer.splice(0, s.buffer.length - 32);
+        const dx = goal.x - s.x, dy = goal.y - s.y;
+        const wobble = Math.max(0, 5 - optState.step * 0.45);
+        s.x += dx * 0.22 + Math.sin(optState.step * 2) * wobble;
+        s.y += dy * 0.22 + Math.cos(optState.step * 2) * wobble;
+        s.trail.push({ x: s.x, y: s.y });
+      }
+      drawOptCanvases();
+    }
+
+    function drawLandscape(canvasId, state, mode) {
+      const c = document.getElementById(canvasId);
+      const ctx = c.getContext('2d');
+      const bg = cssVar('--card');
+      const fg = cssVar('--foreground');
+      const border = cssVar('--border');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, 220, 170);
+
+      // Contour rings around goal
+      [120, 90, 62, 38, 18].forEach((r, idx) => {
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(goal.x, goal.y, r, 0, Math.PI * 2); ctx.stroke();
+      });
+
+      // Goal target star
+      ctx.fillStyle = '#eab308';
+      ctx.beginPath(); ctx.arc(goal.x, goal.y, 6, 0, Math.PI * 2); ctx.fill();
+
+      // Mode-specific overlays
+      if (mode === 'nst') {
+        // Exact gradient arrow
+        const dx = goal.x - state.x, dy = goal.y - state.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 8) {
+          ctx.strokeStyle = cssVar('--chart-2');
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(state.x, state.y);
+          ctx.lineTo(state.x + (dx/d)*28, state.y + (dy/d)*28);
+          ctx.stroke();
+        }
+      } else if (mode === 'ppo') {
+        // Random Gaussian cloud
+        state.cloud.forEach(pt => {
+          ctx.fillStyle = pt.good ? cssVar('--success') : cssVar('--error');
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2); ctx.fill();
+        });
+      } else if (mode === 'sac') {
+        // Replay buffer + learned smooth critic contours
+        state.buffer.forEach(pt => {
+          ctx.fillStyle = cssVar('--muted-foreground');
+          ctx.globalAlpha = 0.35;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1.0;
+        });
+        ctx.strokeStyle = cssVar('--chart-3');
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.arc(goal.x, goal.y, 28, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Trail
+      const col = mode === 'nst' ? cssVar('--chart-2') : (mode === 'ppo' ? cssVar('--chart-1') : cssVar('--chart-3'));
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      state.trail.forEach((pt, i) => { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+      ctx.stroke();
+
+      // Current ball
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(state.x, state.y, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    }
+
+    function drawOptCanvases() {
+      if (!optState) return;
+      drawLandscape('opt-nst', optState.nst, 'nst');
+      drawLandscape('opt-ppo', optState.ppo, 'ppo');
+      drawLandscape('opt-sac', optState.sac, 'sac');
+    }
+
+    document.getElementById('opt-step-btn').addEventListener('click', stepOpt);
+    document.getElementById('opt-reset-btn').addEventListener('click', resetOpt);
+    document.getElementById('opt-run-btn').addEventListener('click', () => {
+      resetOpt();
+      let count = 0;
+      optTimer = setInterval(() => {
+        stepOpt(); count++;
+        if (count >= 14) { clearInterval(optTimer); optTimer = null; }
+      }, 170);
+    });
+
+    // ---------- TAB 4: OUR 10 EXPERIMENTS JOURNEY ----------
+    const experiments = [
+      { id: 'Orig', short: '30-Tri', name: 'Original 30-Triangle Run (Broken Metric)', ssim128: 18.2, r2: 25.1, strokes: '30 tri', res: '64px', steps: '100k',
+        takeaway: 'Looked like a gray-blue wash. Exposed the 1-MSE evaluation bug (which called a solid flat color "98.3% similar" even though true SSIM was 18.2%!).' },
+      { id: 'Base', short: 'Base 1k', name: 'Baseline Upgraded RL (Patch Attention + Perceptual Loss)', ssim128: 40.5, r2: 72.6, strokes: '1,000 tri', res: '128px', steps: '120k',
+        takeaway: 'Switched to coarse-to-fine spotlight, oriented triangles, CoordConv CNN, and L1+RMSE+Edge+SSIM loss. First clearly recognizable Starry Night!' },
+      { id: 'Exp1', short: 'Exp 1', name: 'Exp 1: More Triangles Only', ssim128: 42.2, r2: 74.1, strokes: '2,500 tri', res: '128px', steps: '120k',
+        takeaway: 'Clear #1 single-variable win (+1.7% SSIM in less time) — proving stroke budget mattered more than doubling training steps alone.' },
+      { id: 'Exp2', short: 'Exp 2', name: 'Exp 2: More Timesteps Only', ssim128: 41.3, r2: 73.1, strokes: '1,000 tri', res: '128px', steps: '250k',
+        takeaway: 'Punchier golden moon color, but smaller gain (+0.8% SSIM) for 2× runtime because 1,000 triangles was already saturating.' },
+      { id: 'Exp3', short: 'Exp 3', name: 'Exp 3: Higher Canvas Only (256px)', ssim128: 40.9, r2: 73.6, strokes: '1,000 tri', res: '256px', steps: '120k',
+        takeaway: 'Cleaner polygon edges without blocky pixelation (+1.0% R² at 128px), waiting for more strokes to fill in 256×256 fine details.' },
+      { id: 'Exp4', short: 'Exp 4', name: 'Exp 4: Combined Triangles (4k + 256px + 250k)', ssim128: 50.7, r2: 78.9, strokes: '4,000 tri', res: '256px', steps: '250k',
+        takeaway: 'Massive super-linear synergy (+10.2% SSIM vs +2.9% additive prediction!). Unlocked the crescent moon curve and lit village windows.' },
+      { id: 'Exp5', short: 'Exp 5', name: 'Exp 5: Curved Bristle Paintbrush (4k)', ssim128: 50.4, r2: 78.2, strokes: '4,000 brush', res: '256px', steps: '250k',
+        takeaway: 'Replaced jagged polygons with curved 5-strand Bézier oil bristles — eliminated low-poly facets and beat Exp 4 on native 256px SSIM (32.5%).' },
+      { id: 'Exp6', short: 'Exp 6', name: 'Exp 6: 8k Bristle Brush (→ 16k Zero-Shot)', ssim128: 57.9, r2: 80.8, strokes: '16k brush', res: '256px', steps: '250k',
+        takeaway: 'Doubling strokes carved out Van Gogh’s central sky spiral! Also proved zero-shot transfer: painted an unseen sunset in Starry Night’s palette in 9.8s.' },
+      { id: 'Exp7', short: 'Exp 7', name: 'Exp 7: 1px Fine-Liner + 500k Steps (→ 24k @ r=1)', ssim128: 65.7, r2: 84.8, strokes: '24k brush', res: '256px', steps: '500k',
+        takeaway: 'Added razor-sharp 1px fine-liner strokes and 5× faster CPU stepping; lowering min_brush_radius to 1.0px jumped SSIM to 65.7% (47.6% @256px).' },
+      { id: 'Exp8', short: 'Exp 8 ★', name: 'Exp 8: Curriculum Fine-Tune at r=1.0 (Current Best!)', ssim128: 70.3, r2: 86.6, strokes: '24k brush', res: '256px', steps: '750k',
+        takeaway: 'Fine-tuning Exp 7 directly on 3×3 / 1.0px micro-patches broke 70.3% @128px SSIM (52.0% @256px, 86.6% R²), beating from-scratch r=1.0 (Exp 9: 67.3%).' },
+      { id: 'Exp10', short: 'Exp 10', name: 'Exp 10: 703k Scale-Aware CNN (Half-Converged)', ssim128: 63.7, r2: 81.6, strokes: '24k brush', res: '256px', steps: '500k (4 ep)',
+        takeaway: 'Produced even crisper village houses, church steeple, and star cores via sharp zoom + max+mean spotlight, but only did 3,996 updates (std still 0.28) vs Exp 8’s 8,688.' },
+    ];
+
+    let selectedExpIdx = 9; // Exp 8 best
+    let chartMetric = 'ssim128';
+
+    function drawJourneyChart() {
+      const container = document.getElementById('journey-chart');
+      const W = 760, H = 250, padL = 46, padR = 16, padT = 22, padB = 46;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxVal = 100;
+      const barStep = plotW / experiments.length;
+      const barW = Math.min(44, barStep * 0.64);
+
+      let svg = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto block" role="img" aria-label="Experiment progression chart">`;
+      // Grid lines
+      [0, 25, 50, 75, 100].forEach(val => {
+        const y = padT + plotH * (1 - val / maxVal);
+        svg += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="${val === 0 ? '0' : '3,3'}" />`;
+        svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)">${val}%</text>`;
+      });
+
+      experiments.forEach((exp, i) => {
+        const val = exp[chartMetric];
+        const x = padL + i * barStep + (barStep - barW) / 2;
+        const h = (val / maxVal) * plotH;
+        const y = padT + plotH - h;
+        const isSel = i === selectedExpIdx;
+        const fill = isSel ? 'var(--primary)' : (i === 0 ? 'var(--error)' : (i >= 6 ? 'var(--chart-2)' : 'var(--chart-1)'));
+        svg += `<g class="exp-bar cursor-pointer" data-idx="${i}">`;
+        svg += `<rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="5" fill="${fill}" opacity="${isSel ? 1 : 0.78}" stroke="${isSel ? 'var(--foreground)' : 'none'}" stroke-width="1.5" />`;
+        svg += `<text x="${x + barW/2}" y="${y - 6}" text-anchor="middle" font-size="12" font-weight="${isSel ? '700' : '500'}" fill="var(--foreground)">${val.toFixed(1)}%</text>`;
+        svg += `<text x="${x + barW/2}" y="${H - 18}" text-anchor="middle" font-size="12" font-weight="${isSel ? '700' : '400'}" fill="${isSel ? 'var(--foreground)' : 'var(--muted-foreground)'}">${exp.short}</text>`;
+        svg += `</g>`;
+      });
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      container.querySelectorAll('.exp-bar').forEach(g => {
+        g.addEventListener('click', () => {
+          selectedExpIdx = Number(g.dataset.idx);
+          drawJourneyChart();
+        });
+      });
+
+      const e = experiments[selectedExpIdx];
+      document.getElementById('exp-detail').innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="text-sm font-semibold">${e.name}</div>
+          <div class="flex flex-wrap gap-1.5 text-xs font-mono">
+            <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">${e.strokes}</span>
+            <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">${e.res}</span>
+            <span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">${e.steps} steps</span>
+            <span class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">SSIM ${e.ssim128}% · R² ${e.r2}%</span>
+          </div>
+        </div>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)] leading-relaxed">${e.takeaway}</p>
+      `;
+    }
+
+    document.querySelectorAll('.metric-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        chartMetric = btn.dataset.metric;
+        document.querySelectorAll('.metric-btn').forEach(b => {
+          const on = b.dataset.metric === chartMetric;
+          b.style.background = on ? 'var(--primary)' : 'var(--background)';
+          b.style.color = on ? 'var(--primary-foreground)' : 'var(--foreground)';
+          b.style.borderColor = on ? 'var(--primary)' : 'var(--border)';
+        });
+        drawJourneyChart();
+      });
+    });
+
+    function redrawAll() {
+      drawLoop();
+      drawPlayground();
+      drawZoomCompare();
+      renderSteepleGrid();
+      drawOptCanvases();
+      drawJourneyChart();
+    }
+
+    // Initialize everything cleanly
+    resetOpt();
+    applyPreset('moon');
+    redrawAll();
+    window.addEventListener('themechange', redrawAll);
+  </script>
+</body>
+</html>

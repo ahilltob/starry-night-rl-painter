@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Complete 7-Step Round — Images, Memory Notebook &amp; Live Weight Updates</title>
+<style>
+  :root {
+    --bg: #0a0e16;
+    --panel: #121824;
+    --panel2: #182132;
+    --border: #26334a;
+    --text: #eef4ff;
+    --muted: #8da0be;
+    --blue: #60a5fa;
+    --green: #34d399;
+    --purple: #c084fc;
+    --amber: #fbbf24;
+    --cyan: #38bdf8;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg); color: var(--text); padding: 16px;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+  header h1 { font-size: 1.32rem; font-weight: 800; letter-spacing: -0.02em; }
+
+  .nav-pills {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+  }
+  @media (max-width: 960px) { .nav-pills { grid-template-columns: repeat(4, 1fr); } }
+  .pill {
+    background: var(--panel); border: 1.5px solid var(--border); border-radius: 10px;
+    padding: 8px 8px; cursor: pointer; text-align: left; color: var(--muted); transition: all 0.14s;
+  }
+  .pill:hover { border-color: #4b648f; color: var(--text); }
+  .pill .k { font-size: 0.67rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; }
+  .pill .t { font-size: 0.78rem; font-weight: 800; color: var(--text); margin-top: 2px; line-height: 1.2; }
+  .pill.p-play.active  { border-color: var(--blue);   background: rgba(96,165,250,0.14); }
+  .pill.p-ball.active  { border-color: var(--purple); background: rgba(192,132,252,0.15); }
+  .pill.p-brain.active { border-color: var(--green);  background: rgba(52,211,153,0.14); }
+
+  .thought-bar {
+    background: var(--panel); border: 1.5px solid var(--border); border-left: 5px solid var(--amber);
+    border-radius: 12px; padding: 11px 15px; display: flex; flex-wrap: wrap;
+    justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .thought-txt { font-size: 0.92rem; max-width: 860px; }
+  .thought-txt strong { color: var(--amber); }
+
+  .btn-row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    background: var(--panel2); color: var(--text); border: 1.5px solid var(--border);
+    padding: 7px 13px; border-radius: 9px; cursor: pointer; font-size: 0.82rem; font-weight: 700;
+  }
+  .btn:hover { border-color: var(--blue); }
+  .btn.pri { background: rgba(96,165,250,0.18); border-color: var(--blue); color: #dbeafe; }
+
+  .stage-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 12px;
+  }
+  canvas.main {
+    width: 100%; height: auto; display: block; border-radius: 11px;
+    background: #0b1019; border: 1px solid #1d293e;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>One Complete 2-Move Training Round (Step 1 ➜ Step 7)</h1>
+    <div class="btn-row">
+      <button class="btn" onclick="prevStep()">◀ Prev</button>
+      <button class="btn pri" onclick="nextStep()">Next Step ▶</button>
+      <button class="btn" id="btnAuto" onclick="toggleAuto()">▶ Auto-Play</button>
+    </div>
+  </header>
+
+  <div class="nav-pills" id="navPills"></div>
+
+  <div class="thought-bar" id="thoughtBar">
+    <div class="thought-txt" id="thoughtTxt"></div>
+    <span id="phaseBadge" style="font-size:0.78rem;font-weight:800;padding:4px 10px;border-radius:999px;"></span>
+  </div>
+
+  <div class="stage-card">
+    <canvas id="cv" width="1200" height="520" class="main"></canvas>
+  </div>
+</div>
+
+<script>
+const STEPS = [
+  {
+    cls: 'p-play', phase: 'PART 1 · PLAY & RECORD', col: '#60a5fa',
+    short: '1. Paint Move 1',
+    thought: '<strong>Engineer\'s thought:</strong> "Before anyone can learn, I need real experience! Let Painter Brain try Move 1 on a blank canvas and write down what happens."'
+  },
+  {
+    cls: 'p-play', phase: 'PART 1 · PLAY & RECORD', col: '#60a5fa',
+    short: '2. Finish Move 2 & Save',
+    thought: '<strong>Engineer\'s thought:</strong> "Now finish Move 2 (paint the moon) to see the REAL future reward r₂! Save every (Canvas₁ ➜ Real r₂) receipt into my Memory Notebook."'
+  },
+  {
+    cls: 'p-ball', phase: 'PART 2 · TRAIN CRYSTAL BALL', col: '#c084fc',
+    short: '3. Quiz Crystal Ball',
+    thought: '<strong>Engineer\'s thought:</strong> "Now let\'s train my Crystal Ball! Pull a saved Canvas₁ from the Memory Notebook, hide the real r₂ answer, and ask Crystal Ball to guess it."'
+  },
+  {
+    cls: 'p-ball', phase: 'PART 2 · TRAIN CRYSTAL BALL', col: '#c084fc',
+    short: '4. Update Ball Weights',
+    thought: '<strong>Engineer\'s thought:</strong> "Crystal Ball guessed +19, but our Memory Notebook proves reality was +35! Backprop that error ONLY into Crystal Ball\'s weights."'
+  },
+  {
+    cls: 'p-brain', phase: 'PART 3 · TRAIN PAINTER BRAIN', col: '#34d399',
+    short: '5. Run All 3 Forward',
+    thought: '<strong>Engineer\'s thought:</strong> "Now my Crystal Ball actually knows Deep Blue leads to +35 and Pale Teal only leads to +12! Lock BOTH Crystal Ball & Glass Brush, and let Painter Brain try Move 1."'
+  },
+  {
+    cls: 'p-brain', phase: 'PART 3 · TRAIN PAINTER BRAIN', col: '#34d399',
+    short: '6. Backprop Into Painter',
+    thought: '<strong>Engineer\'s thought:</strong> "Crystal Ball tells us how to raise (r₁ + V) by making Canvas₁ bluer ➜ Glass Brush turns that into slider arrows ➜ ONLY Painter Brain\'s weights change!"'
+  },
+  {
+    cls: 'p-brain', phase: 'RESULT · LOOP REPEATS', col: '#34d399',
+    short: '7. Re-Run & Verify!',
+    thought: '<strong>Aha! Look at the result:</strong> With its updated weights, Painter Brain now paints bold Deep Blue on Move 1 — setting up Move 2 for a perfect 70/70 painting! Repeat!'
+  }
+];
+
+let cur = 0;
+let t = 0;
+let autoTimer = null;
+
+// Live weights across the 7-step story
+const W_ACTOR_OLD  = [-0.24,  0.18, -0.41,  0.25];
+const W_ACTOR_NEW  = [ 0.14,  0.52, -0.18,  0.61];
+const W_GLASS      = [ 0.88, -0.64,  0.52, -0.79]; // NEVER CHANGES!
+const W_CRITIC_OLD = [ 0.14, -0.22,  0.11, -0.28];
+const W_CRITIC_NEW = [ 0.42, -0.46,  0.39, -0.51];
+
+function buildNav() {
+  const el = document.getElementById('navPills');
+  el.innerHTML = STEPS.map((s, i) => `
+    <button class="pill ${s.cls} ${i === cur ? 'active' : ''}" onclick="go(${i})">
+      <div class="k" style="color:${s.col};">Step ${i + 1}</div>
+      <div class="t">${s.short.slice(3)}</div>
+    </button>
+  `).join('');
+}
+
+function go(i) {
+  cur = i;
+  t = 0;
+  buildNav();
+  const s = STEPS[cur];
+  document.getElementById('thoughtTxt').innerHTML = s.thought;
+  const b = document.getElementById('phaseBadge');
+  b.textContent = s.phase;
+  b.style.background = s.col + '22';
+  b.style.color = s.col;
+  b.style.border = `1px solid ${s.col}66`;
+}
+function nextStep() { go((cur + 1) % STEPS.length); }
+function prevStep() { go((cur + STEPS.length - 1) % STEPS.length); }
+function toggleAuto() {
+  if (autoTimer) {
+    clearInterval(autoTimer); autoTimer = null;
+    document.getElementById('btnAuto').textContent = '▶ Auto-Play';
+  } else {
+    document.getElementById('btnAuto').textContent = '⏸ Pause';
+    autoTimer = setInterval(() => nextStep(), 4200);
+  }
+}
+
+/* ====== DRAW HELPERS ====== */
+function rr(ctx, x, y, w, h, r, fill, stroke, lw = 1.6, dash = null) {
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { if (dash) ctx.setLineDash(dash); ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+  ctx.restore();
+}
+function arrow(ctx, x1, y1, x2, y2, col, lw = 2.4, dash = null) {
+  ctx.save();
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.setLineDash([]);
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - 9 * Math.cos(a - 0.42), y2 - 9 * Math.sin(a - 0.42));
+  ctx.lineTo(x2 - 9 * Math.cos(a + 0.42), y2 - 9 * Math.sin(a + 0.42));
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function orb(ctx, x, y, col, r = 7) {
+  ctx.save();
+  ctx.shadowColor = col; ctx.shadowBlur = 14;
+  ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * 0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawImg(ctx, x, y, w, h, kind, label) {
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.clip();
+  const bg = kind === 'blank' ? '#e5ecf6'
+           : (kind === 'teal' || kind === 'teal_moon' ? '#5e969c' : '#14336b');
+  ctx.fillStyle = bg; ctx.fillRect(x, y, w, h);
+  if (kind === 'target' || kind === 'teal_moon' || kind === 'blue_moon') {
+    ctx.fillStyle = '#f8cb46';
+    ctx.beginPath(); ctx.arc(x + w * 0.65, y + h * 0.46, h * 0.27, 0, Math.PI * 2); ctx.fill();
+  }
+  if (kind === 'teal' || kind === 'blue') {
+    ctx.strokeStyle = 'rgba(248,203,70,0.6)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(x + w * 0.65, y + h * 0.46, h * 0.27, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+  rr(ctx, x, y, w, h, 8, null, '#3c4f73', 1.5);
+  if (label) {
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '700 10.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(label, x + w / 2, y + h + 15);
+  }
+}
+
+function drawMiniNet(ctx, x, y, w, h, title, weights, deltas, status, col) {
+  // status: 'active-fwd' | 'updating' | 'pass' | 'frozen' | 'dim'
+  const isUpd = status === 'updating';
+  const isPass = status === 'pass';
+  const isDim = status === 'dim';
+  ctx.save();
+  if (isDim) ctx.globalAlpha = 0.34;
+  const fill = isUpd ? col + '22' : (isPass ? 'rgba(56,189,248,0.14)' : '#131b2a');
+  const stroke = isUpd ? col : (isPass ? '#38bdf8' : (status === 'active-fwd' ? '#60a5fa' : '#2a3750'));
+  rr(ctx, x, y, w, h, 12, fill, stroke, isUpd || isPass ? 2.8 : 1.7);
+
+  ctx.fillStyle = '#eef4ff'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText(title, x + 12, y + 23);
+
+  const badgeTxt = isUpd ? '🔓 UPDATING' : (isPass ? '🔒 PASS ONLY' : (status === 'frozen' ? '🔒 LOCKED' : '▶ RUNNING'));
+  const badgeCol = isUpd ? col : (isPass ? '#38bdf8' : (status === 'active-fwd' ? '#60a5fa' : '#94a3b8'));
+  rr(ctx, x + w - 98, y + 7, 88, 21, 6, '#0b1019', badgeCol, 1.2);
+  ctx.fillStyle = badgeCol; ctx.font = '800 9.5px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(badgeTxt, x + w - 54, y + 21);
+
+  // 4 clean readable synapses (2 -> 2 -> 1)
+  const L1 = [[x + 28, y + 66], [x + 28, y + 124]];
+  const L2 = [[x + w * 0.54, y + 66], [x + w * 0.54, y + 124]];
+  const L3 = [[x + w - 26, y + 95]];
+  const edges = [
+    [L1[0], L2[0], 0.48, -10],
+    [L1[0], L2[1], 0.36,  4],
+    [L1[1], L2[1], 0.48,  13],
+    [L2[0], L3[0], 0.50, -10],
+  ];
+  // Extra faint connection
+  ctx.strokeStyle = 'rgba(148,163,184,0.22)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(L2[1][0], L2[1][1]); ctx.lineTo(L3[0][0], L3[0][1]); ctx.stroke();
+
+  edges.forEach(([a, b, f, yO], idx) => {
+    const val = weights[idx];
+    const dw = deltas ? deltas[idx] : 0;
+    const ec = isUpd ? col : (isPass ? '#38bdf8' : (val >= 0 ? '#60a5fa' : '#f87171'));
+    ctx.strokeStyle = ec; ctx.lineWidth = 1.8 + Math.min(3.5, Math.abs(val) * 3.8);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+
+    const mx = a[0] + (b[0] - a[0]) * f, my = a[1] + (b[1] - a[1]) * f + yO;
+    rr(ctx, mx - 21, my - 8, 42, 16, 4, '#0b1019', isUpd ? col : '#2c3a54', 1);
+    ctx.fillStyle = isUpd ? '#fff' : '#cbd5e1'; ctx.font = '700 10px monospace'; ctx.textAlign = 'center';
+    ctx.fillText((val >= 0 ? '+' : '−') + Math.abs(val).toFixed(2), mx, my + 3);
+    if (isUpd && Math.abs(dw) > 0.005) {
+      ctx.fillStyle = col; ctx.font = '800 9.5px monospace';
+      ctx.fillText((dw >= 0 ? '+' : '−') + Math.abs(dw).toFixed(2), mx, my - 11);
+    }
+  });
+
+  if (isPass) {
+    const u = (t * 0.9) % 1;
+    edges.forEach(([a, b]) => orb(ctx, b[0] + (a[0] - b[0]) * u, b[1] + (a[1] - b[1]) * u, '#38bdf8', 3.5));
+  }
+
+  [...L1, ...L2, ...L3].forEach(([nx, ny]) => {
+    ctx.beginPath(); ctx.arc(nx, ny, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#0b1019'; ctx.fill();
+    ctx.strokeStyle = isUpd ? col : (isPass ? '#38bdf8' : '#64748b'); ctx.lineWidth = 2; ctx.stroke();
+  });
+
+  const foot = isUpd ? '⚡ WEIGHTS CHANGED!' : (isPass ? 'Gradients pass · Δw = 0.00' : 'Δw = 0.00');
+  ctx.fillStyle = isUpd ? col : (isPass ? '#7dd3fc' : '#64748b');
+  ctx.font = '800 10.5px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(foot, x + w / 2, y + h - 10);
+  ctx.restore();
+}
+
+function drawNotebook(ctx, highlightRow, showNewEntry) {
+  // Persistent 💾 MEMORY NOTEBOOK at bottom of canvas so you SEE saved receipts carry across steps!
+  const nx = 24, ny = 330, nw = 1152, nh = 172;
+  rr(ctx, nx, ny, nw, nh, 14, '#101622', highlightRow >= 0 ? '#c084fc' : '#26344d', highlightRow >= 0 ? 2.2 : 1.5);
+  ctx.fillStyle = '#eef4ff'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('💾 MEMORY NOTEBOOK (Replay Buffer — Real Receipts From Playing Out Actual 2-Move Paintings)', nx + 16, ny + 25);
+
+  const rows = [
+    {
+      idx: 0, show: true,
+      c1: 'blue', c2: 'blue_moon',
+      title: 'Saved Receipt #1 (Earlier Bold-Blue Exploration)',
+      r1: '+35', r2: '+35', tot: '70 / 70',
+      note: 'From Deep Blue Canvas₁ ➜ Move 2 REALLY erased +35!'
+    },
+    {
+      idx: 1, show: showNewEntry,
+      c1: 'teal', c2: 'teal_moon',
+      title: 'Saved Receipt #2 (Just Recorded in Steps 1–2!)',
+      r1: '+40', r2: '+12', tot: '52 / 70',
+      note: 'From Pale Teal Canvas₁ ➜ Move 2 REALLY erased only +12!'
+    }
+  ];
+
+  rows.forEach((r, k) => {
+    const rx = nx + 16 + k * 566, ry = ny + 40, rw = 552, rh = 118;
+    if (!r.show) {
+      rr(ctx, rx, ry, rw, rh, 11, '#0c1019', '#233047', 1.4, [6, 4]);
+      ctx.fillStyle = '#475569'; ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('(Waiting for Move 2 to finish in Step 2 so we can record the real receipt…)', rx + rw / 2, ry + 64);
+      return;
+    }
+    const hl = highlightRow === k;
+    rr(ctx, rx, ry, rw, rh, 11, hl ? 'rgba(192,132,252,0.14)' : '#141c2c', hl ? '#c084fc' : '#2e3e5c', hl ? 2.4 : 1.4);
+    ctx.fillStyle = hl ? '#e9d5ff' : '#cbd5e1'; ctx.font = '800 11.5px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(r.title + (hl ? '  ◀ PULLED OUT FOR QUIZ!' : ''), rx + 12, ry + 20);
+
+    drawImg(ctx, rx + 12, ry + 30, 68, 52, r.c1, 'Canvas₁');
+    arrow(ctx, rx + 84, ry + 56, rx + 122, ry + 56, '#60a5fa', 2);
+    ctx.fillStyle = '#93c5fd'; ctx.font = '700 9.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Move 2', rx + 103, ry + 48);
+    drawImg(ctx, rx + 126, ry + 30, 68, 52, r.c2, 'Canvas₂');
+
+    // Exact saved receipt badge
+    rr(ctx, rx + 210, ry + 30, 328, 76, 9, '#0b1019', hl ? '#34d399' : '#26344d', 1.4);
+    ctx.fillStyle = '#93a3bd'; ctx.font = '700 10.5px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(`Real Move 1 gain: r₁ = ${r.r1}`, rx + 224, ry + 52);
+    ctx.fillStyle = r.idx === 0 ? '#34d399' : '#fbbf24'; ctx.font = '800 13px sans-serif';
+    ctx.fillText(`Real Move 2 gain: r₂ = ${r.r2}  (Answer Key!)`, rx + 224, ry + 74);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '10.5px sans-serif';
+    ctx.fillText(`Total finished score: ${r.tot}`, rx + 224, ry + 95);
+  });
+}
+
+function render() {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  const p = (t % 2.6) / 2.6; // smooth repeating animation phase inside each step
+  const topY = 26;
+
+  /* ===== STEP 1: PLAY MOVE 1 ===== */
+  if (cur === 0) {
+    drawImg(ctx, 30, 66, 86, 68, 'blank', 'Blank Canvas');
+    drawImg(ctx, 30, 162, 86, 68, 'target', 'Target');
+    arrow(ctx, 122, 146, 174, 146, '#60a5fa', 2.6);
+
+    drawMiniNet(ctx, 180, 64, 240, 172, 'Painter Brain', W_ACTOR_OLD, null, 'active-fwd', '#60a5fa');
+    arrow(ctx, 420, 146, 488, 146, '#60a5fa', 2.6);
+    rr(ctx, 430, 114, 52, 22, 6, '#5e969c', '#fff', 1.5);
+    ctx.fillStyle = '#fff'; ctx.font = '800 9.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Teal', 456, 129);
+
+    drawMiniNet(ctx, 494, 64, 240, 172, '🪟 Glass Brush', W_GLASS, null, 'frozen', '#38bdf8');
+    arrow(ctx, 734, 146, 788, 146, '#60a5fa', 2.6);
+
+    rr(ctx, 794, 58, 378, 184, 13, '#131b2a', '#60a5fa', 1.8);
+    ctx.fillStyle = '#eef4ff'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('Canvas₁ Painted! (No weights change yet)', 814, 84);
+    drawImg(ctx, 814, 100, 124, 96, 'teal', 'Canvas₁ (Pale Teal)');
+    rr(ctx, 956, 102, 198, 94, 10, '#0b1019', '#fbbf24', 1.5);
+    ctx.fillStyle = '#fde68a'; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Real Move 1 Score:', 1055, 130);
+    ctx.fillStyle = '#fbbf24'; ctx.font = '900 26px sans-serif';
+    ctx.fillText('r₁ = +40', 1055, 164);
+    ctx.fillStyle = '#93a3bd'; ctx.font = '10.5px sans-serif';
+    ctx.fillText('(Now we need Move 2!)', 1055, 186);
+
+    orb(ctx, 122 + p * (788 - 122), 146, '#60a5fa', 7);
+    drawNotebook(ctx, -1, false);
+  }
+
+  /* ===== STEP 2: PLAY MOVE 2 & SAVE TO NOTEBOOK ===== */
+  else if (cur === 1) {
+    drawImg(ctx, 30, 66, 86, 68, 'teal', 'Canvas₁ (Teal)');
+    drawImg(ctx, 30, 162, 86, 68, 'target', 'Target');
+    arrow(ctx, 122, 146, 174, 146, '#60a5fa', 2.6);
+
+    drawMiniNet(ctx, 180, 64, 240, 172, 'Painter Brain', W_ACTOR_OLD, null, 'active-fwd', '#60a5fa');
+    arrow(ctx, 420, 146, 488, 146, '#60a5fa', 2.6);
+    rr(ctx, 428, 114, 56, 22, 6, '#f8cb46', '#fff', 1.5);
+    ctx.fillStyle = '#0b1019'; ctx.font = '800 9.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Moon', 456, 129);
+
+    drawMiniNet(ctx, 494, 64, 240, 172, '🪟 Glass Brush', W_GLASS, null, 'frozen', '#38bdf8');
+    arrow(ctx, 734, 146, 788, 146, '#60a5fa', 2.6);
+
+    rr(ctx, 794, 58, 378, 184, 13, '#131b2a', '#fbbf24', 2);
+    ctx.fillStyle = '#fde68a'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('Canvas₂ Finished! Save Real Receipt ⬇', 814, 84);
+    drawImg(ctx, 814, 100, 124, 96, 'teal_moon', 'Canvas₂ (Finished)');
+    rr(ctx, 956, 102, 198, 94, 10, '#0b1019', '#34d399', 1.6);
+    ctx.fillStyle = '#a7f3d0'; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Real Move 2 Score:', 1055, 130);
+    ctx.fillStyle = '#fbbf24'; ctx.font = '900 26px sans-serif';
+    ctx.fillText('r₂ = +12', 1055, 164);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '10.5px sans-serif';
+    ctx.fillText('Saved into Notebook!', 1055, 186);
+
+    // Animated save arrow dropping straight into Memory Notebook Receipt #2!
+    arrow(ctx, 980, 244, 980, 326, '#fbbf24', 3, [5, 3]);
+    orb(ctx, 980, 244 + p * 82, '#fbbf24', 7);
+    drawNotebook(ctx, -1, true);
+  }
+
+  /* ===== STEP 3: QUIZ CRYSTAL BALL ON SAVED RECEIPT ===== */
+  else if (cur === 2) {
+    // Pull Canvas_1 (Deep Blue) UP from Memory Notebook Receipt #1 into Crystal Ball!
+    rr(ctx, 36, 48, 224, 196, 13, '#161b2c', '#c084fc', 2);
+    ctx.fillStyle = '#e9d5ff'; ctx.font = '800 12.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Pulled From Receipt #1', 148, 72);
+    drawImg(ctx, 56, 86, 86, 68, 'blue', 'Canvas₁');
+    drawImg(ctx, 152, 86, 86, 68, 'target', 'Target');
+    ctx.fillStyle = '#93a3bd'; ctx.font = '11px sans-serif';
+    ctx.fillText('(Real r₂ = +35 hidden for quiz!)', 148, 200);
+
+    // Arrow UP from Receipt #1 -> Quiz box
+    ctx.save(); ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 2.6; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(148, 368); ctx.lineTo(148, 248); ctx.stroke(); ctx.restore();
+    arrow(ctx, 148, 268, 148, 248, '#c084fc', 2.8);
+
+    arrow(ctx, 260, 146, 336, 146, '#c084fc', 2.8);
+
+    drawMiniNet(ctx, 342, 60, 290, 178, '🔮 Crystal Ball', W_CRITIC_OLD, null, 'active-fwd', '#c084fc');
+
+    arrow(ctx, 632, 146, 706, 146, '#c084fc', 2.8);
+
+    // Crystal Ball's Guess vs Hidden Real Answer!
+    rr(ctx, 712, 54, 456, 190, 14, '#1b142a', '#c084fc', 2);
+    ctx.fillStyle = '#e9d5ff'; ctx.font = '800 13.5px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('Crystal Ball\'s Prediction vs. Real Saved Receipt:', 732, 84);
+
+    rr(ctx, 732, 102, 186, 114, 10, '#0b1019', '#c084fc', 1.6);
+    ctx.fillStyle = '#d8b4fe'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Crystal Ball Guesses:', 825, 126);
+    ctx.fillStyle = '#fff'; ctx.font = '900 32px sans-serif';
+    ctx.fillText('+19', 825, 168);
+    ctx.fillStyle = '#f87171'; ctx.font = '800 11px sans-serif';
+    ctx.fillText('(Too low by 16!)', 825, 196);
+
+    ctx.fillStyle = '#94a3b8'; ctx.font = '900 18px sans-serif';
+    ctx.fillText('vs.', 940, 162);
+
+    rr(ctx, 962, 102, 186, 114, 10, '#0b1019', '#34d399', 1.8);
+    ctx.fillStyle = '#6ee7b7'; ctx.font = '700 11px sans-serif';
+    ctx.fillText('Real Saved Receipt:', 1055, 126);
+    ctx.fillStyle = '#34d399'; ctx.font = '900 32px sans-serif';
+    ctx.fillText('+35', 1055, 168);
+    ctx.fillStyle = '#a7f3d0'; ctx.font = '800 11px sans-serif';
+    ctx.fillText('Ground-Truth r₂!', 1055, 196);
+
+    orb(ctx, 260 + p * (706 - 260), 146, '#c084fc', 7);
+    drawNotebook(ctx, 0, true);
+  }
+
+  /* ===== STEP 4: UPDATE ONLY CRYSTAL BALL WEIGHTS! ===== */
+  else if (cur === 3) {
+    // Show Painter Brain & Glass Brush DIMMED/PAUSED on left, Crystal Ball UPDATING brightly on right!
+    drawMiniNet(ctx, 24, 64, 224, 172, 'Painter Brain', W_ACTOR_OLD, null, 'dim', '#34d399');
+    drawMiniNet(ctx, 268, 64, 224, 172, '🪟 Glass Brush', W_GLASS, null, 'dim', '#38bdf8');
+
+    const deltasC = W_CRITIC_NEW.map((v, i) => v - W_CRITIC_OLD[i]);
+    const liveW = W_CRITIC_OLD.map((v, i) => v + (p > 0.45 ? deltasC[i] : 0));
+    drawMiniNet(ctx, 524, 56, 304, 188, '🔮 Crystal Ball', liveW, p > 0.45 ? deltasC : null, 'updating', '#c084fc');
+
+    // Error box feeding straight BACK into Crystal Ball ONLY!
+    rr(ctx, 882, 62, 290, 176, 13, '#261424', '#c084fc', 2.2);
+    ctx.fillStyle = '#f87171'; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Loss = (35 − 19)² = 256', 1027, 94);
+    ctx.fillStyle = '#e9d5ff'; ctx.font = '700 12px sans-serif';
+    ctx.fillText('Plain supervised backprop!', 1027, 122);
+    ctx.fillStyle = '#34d399'; ctx.font = '800 12.5px sans-serif';
+    ctx.fillText(p > 0.45 ? 'New Guess: +19 ➜ +31 ✓' : 'Sending Δw to Crystal Ball…', 1027, 158);
+    ctx.fillStyle = '#93a3bd'; ctx.font = '11px sans-serif';
+    ctx.fillText('Painter & Glass Brush stay', 1027, 192);
+    ctx.fillText('100% untouched (Δw = 0.00)!', 1027, 209);
+
+    arrow(ctx, 882, 150, 832, 150, '#c084fc', 3.4);
+    orb(ctx, 882 - Math.min(1, p * 1.8) * 200, 150, '#c084fc', 7.5);
+    drawNotebook(ctx, 0, true);
+  }
+
+  /* ===== STEP 5: NOW RUN ALL 3 NETWORKS FORWARD FOR PAINTER BRAIN! ===== */
+  else if (cur === 4) {
+    drawImg(ctx, 20, 74, 72, 56, 'blank', 'Blank');
+    drawImg(ctx, 20, 158, 72, 56, 'target', 'Target');
+    arrow(ctx, 96, 146, 126, 146, '#60a5fa', 2.4);
+
+    drawMiniNet(ctx, 130, 62, 224, 172, '1. Painter Brain', W_ACTOR_OLD, null, 'active-fwd', '#34d399');
+    arrow(ctx, 354, 146, 392, 146, '#60a5fa', 2.4);
+
+    drawMiniNet(ctx, 396, 62, 224, 172, '2. 🪟 Glass Brush', W_GLASS, null, 'frozen', '#38bdf8');
+    arrow(ctx, 620, 146, 650, 146, '#60a5fa', 2.4);
+
+    drawImg(ctx, 654, 102, 82, 68, 'teal', 'Canvas₁');
+    arrow(ctx, 738, 146, 772, 146, '#60a5fa', 2.4);
+
+    drawMiniNet(ctx, 776, 62, 232, 172, '3. 🔮 Crystal Ball', W_CRITIC_NEW, null, 'frozen', '#c084fc');
+    arrow(ctx, 1008, 146, 1042, 146, '#c084fc', 2.4);
+
+    rr(ctx, 1046, 68, 134, 160, 12, '#131c2b', '#34d399', 2);
+    ctx.fillStyle = '#fde68a'; ctx.font = '800 11.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('r₁ = +40', 1113, 102);
+    ctx.fillStyle = '#d8b4fe'; ctx.font = '800 11.5px sans-serif';
+    ctx.fillText('+ V = +12', 1113, 126);
+    ctx.strokeStyle = '#334155'; ctx.beginPath(); ctx.moveTo(1066, 140); ctx.lineTo(1160, 140); ctx.stroke();
+    ctx.fillStyle = '#34d399'; ctx.font = '900 22px sans-serif';
+    ctx.fillText('= 52', 1113, 170);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '10px sans-serif';
+    ctx.fillText('(Target: 70!)', 1113, 198);
+
+    orb(ctx, 96 + p * (1042 - 96), 146, '#60a5fa', 7);
+    drawNotebook(ctx, -1, true);
+  }
+
+  /* ===== STEP 6: BACKPROP THROUGH FROZEN BALL + GLASS BRUSH -> UPDATE ONLY PAINTER BRAIN! ===== */
+  else if (cur === 5) {
+    const deltasA = W_ACTOR_NEW.map((v, i) => v - W_ACTOR_OLD[i]);
+    const liveA = W_ACTOR_OLD.map((v, i) => v + (p > 0.55 ? deltasA[i] : 0));
+
+    drawImg(ctx, 20, 74, 72, 56, 'blank', 'Blank');
+    drawImg(ctx, 20, 158, 72, 56, 'target', 'Target');
+
+    drawMiniNet(ctx, 130, 62, 224, 172, '1. Painter Brain', liveA, p > 0.55 ? deltasA : null, 'updating', '#34d399');
+    drawMiniNet(ctx, 396, 62, 224, 172, '2. 🪟 Glass Brush', W_GLASS, null, 'pass', '#38bdf8');
+    drawImg(ctx, 654, 102, 82, 68, 'teal', 'Canvas₁');
+    drawMiniNet(ctx, 776, 62, 232, 172, '3. 🔮 Crystal Ball', W_CRITIC_NEW, null, 'pass', '#c084fc');
+
+    rr(ctx, 1046, 68, 134, 160, 12, '#10251e', '#34d399', 2.2);
+    ctx.fillStyle = '#34d399'; ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Maximize:', 1113, 104);
+    ctx.fillStyle = '#fff'; ctx.font = '900 16px sans-serif';
+    ctx.fillText('r₁ + V(C₁)', 1113, 132);
+    ctx.fillStyle = '#a7f3d0'; ctx.font = '700 11px sans-serif';
+    ctx.fillText('⬅ Send', 1113, 168);
+    ctx.fillText('gradients', 1113, 184);
+    ctx.fillText('backward!', 1113, 200);
+
+    // Big glowing backward highway showing EXACT message at each handoff!
+    const by = 278;
+    ctx.save();
+    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 3.8; ctx.shadowColor = '#34d399'; ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(1113, 228); ctx.lineTo(1113, by); ctx.lineTo(242, by); ctx.lineTo(242, 238);
+    ctx.stroke(); ctx.restore();
+    arrow(ctx, 242, 260, 242, 238, '#34d399', 3.4);
+
+    // 3 crystal-clear handoff pills along the backward line!
+    rr(ctx, 756, 256, 268, 44, 8, '#191329', '#c084fc', 1.5);
+    ctx.fillStyle = '#e9d5ff'; ctx.font = '800 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Crystal Ball: "Make Canvas₁ DEEPER BLUE!"', 890, 282);
+
+    rr(ctx, 412, 256, 272, 44, 8, '#0f202c', '#38bdf8', 1.5);
+    ctx.fillStyle = '#bae6fd'; ctx.font = '800 11px sans-serif';
+    ctx.fillText('Glass Brush: "Turn R↓, G↓, B↑ sliders!"', 548, 282);
+
+    rr(ctx, 130, 256, 224, 44, 8, '#0f261e', '#34d399', 1.8);
+    ctx.fillStyle = '#6ee7b7'; ctx.font = '800 11px sans-serif';
+    ctx.fillText('Painter Brain: ⚡ WEIGHTS UPDATED!', 242, 282);
+
+    orb(ctx, 1113 - p * (1113 - 242), by, p < 0.35 ? '#c084fc' : (p < 0.65 ? '#38bdf8' : '#34d399'), 8);
+    drawNotebook(ctx, -1, true);
+  }
+
+  /* ===== STEP 7: RE-RUN WITH UPDATED WEIGHTS -> 70/70 CRISP PAINTING! ===== */
+  else {
+    drawImg(ctx, 26, 74, 78, 62, 'blank', 'Blank');
+    drawImg(ctx, 26, 158, 78, 62, 'target', 'Target');
+    arrow(ctx, 110, 146, 146, 146, '#34d399', 2.6);
+
+    drawMiniNet(ctx, 152, 62, 236, 172, 'Painter Brain (Smarter!)', W_ACTOR_NEW, null, 'active-fwd', '#34d399');
+    arrow(ctx, 388, 146, 464, 146, '#34d399', 2.8);
+    rr(ctx, 398, 114, 58, 22, 6, '#14336b', '#34d399', 1.8);
+    ctx.fillStyle = '#fff'; ctx.font = '800 9.5px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Blue!', 427, 129);
+
+    drawMiniNet(ctx, 470, 62, 224, 172, '🪟 Glass Brush', W_GLASS, null, 'frozen', '#38bdf8');
+    arrow(ctx, 694, 146, 738, 146, '#34d399', 2.8);
+
+    rr(ctx, 744, 54, 430, 190, 14, '#10261e', '#34d399', 2.2);
+    ctx.fillStyle = '#6ee7b7'; ctx.font = '800 13.5px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('✨ Painter Brain Now Plans 1 Move Ahead!', 764, 82);
+
+    drawImg(ctx, 764, 98, 110, 86, 'blue', 'Move 1: Deep Blue');
+    arrow(ctx, 880, 141, 916, 141, '#34d399', 2.6);
+    drawImg(ctx, 922, 98, 110, 86, 'blue_moon', 'Move 2: Crisp Moon');
+
+    rr(ctx, 1044, 100, 116, 84, 10, '#0b1019', '#34d399', 1.8);
+    ctx.fillStyle = '#34d399'; ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('70/70', 1102, 138);
+    ctx.fillStyle = '#a7f3d0'; ctx.font = '800 10.5px sans-serif';
+    ctx.fillText('35 + 35 = 100%!', 1102, 166);
+
+    orb(ctx, 110 + p * (738 - 110), 146, '#34d399', 7.5);
+    drawNotebook(ctx, -1, true);
+  }
+}
+
+let lastT = performance.now();
+function loop(now) {
+  t += Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  render();
+  requestAnimationFrame(loop);
+}
+
+go(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

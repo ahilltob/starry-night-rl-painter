@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Starry Night RL Painter — Complete Experiment Lineage & Audit Map (Exp 0–29)</title>
+<style>
+  :root {
+    --bg: #0f1219;
+    --panel: #171c26;
+    --panel-2: #1e2534;
+    --border: #2c364b;
+    --text: #e6edf7;
+    --muted: #93a1ba;
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.12);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.14);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.12);
+    --blue: #60a5fa;
+    --blue-bg: rgba(96, 165, 250, 0.14);
+    --purple: #a78bfa;
+    --purple-bg: rgba(167, 139, 250, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding: 20px;
+  }
+  .wrap { max-width: 1320px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+    gap: 14px; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 18px;
+  }
+  header h1 { font-size: 1.55rem; font-weight: 700; letter-spacing: -0.02em; }
+  header p { color: var(--muted); font-size: 0.92rem; margin-top: 4px; max-width: 820px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 0.78rem; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    border: 1px solid transparent;
+  }
+  .pill.clean { background: var(--green-bg); color: var(--green); border-color: rgba(52,211,153,0.35); }
+  .pill.confounded { background: var(--amber-bg); color: var(--amber); border-color: rgba(251,191,36,0.35); }
+  .pill.ruledout { background: var(--red-bg); color: var(--red); border-color: rgba(248,113,113,0.35); }
+  .pill.planned { background: var(--blue-bg); color: var(--blue); border-color: rgba(96,165,250,0.45); }
+  .pill.record { background: var(--purple-bg); color: var(--purple); border-color: rgba(167,139,250,0.45); }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .tab-btn {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+    padding: 9px 15px; border-radius: 10px; cursor: pointer; font-size: 0.9rem; font-weight: 600;
+    transition: all 0.15s;
+  }
+  .tab-btn:hover { color: var(--text); border-color: #465573; }
+  .tab-btn.active { background: var(--blue-bg); color: #dbeafe; border-color: var(--blue); }
+
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .tree-layout { display: grid; grid-template-columns: 1.65fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1020px) { .tree-layout { grid-template-columns: 1fr; } }
+  .tree-card, .inspector-card, .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+  }
+  .tree-scroll { overflow-x: auto; padding-bottom: 6px; }
+  svg.lineage { width: 100%; min-width: 820px; height: auto; display: block; }
+  .node-g { cursor: pointer; transition: opacity 0.15s; }
+  .node-g:hover rect.node-box { filter: brightness(1.18); }
+  .node-g.selected rect.node-box { stroke: #ffffff !important; stroke-width: 2.5px !important; }
+
+  .inspector-card { position: sticky; top: 16px; }
+  .insp-head { display: flex; justify-content: space-between; align-items: start; gap: 10px; margin-bottom: 10px; }
+  .insp-title { font-size: 1.15rem; font-weight: 700; }
+  .insp-sub { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+  .score-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .score-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+  .score-box .k { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .score-box .v { font-size: 1.02rem; font-weight: 700; margin-top: 2px; }
+  .section-lbl {
+    font-size: 0.76rem; font-weight: 700; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.05em; margin: 14px 0 6px;
+  }
+  .diff-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .diff-list li {
+    font-size: 0.86rem; background: var(--panel-2); border-left: 3px solid var(--blue);
+    padding: 7px 10px; border-radius: 6px;
+  }
+  .diff-list li.accidental { border-left-color: var(--amber); background: rgba(251, 191, 36, 0.08); }
+  .diff-list li.clean-chg { border-left-color: var(--green); }
+  .kv-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px;
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+    font-size: 0.82rem;
+  }
+  .kv-grid span.k { color: var(--muted); }
+  .kv-grid span.v { font-weight: 600; text-align: right; }
+  .finding-box {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; font-size: 0.88rem; color: #dbe7f8;
+  }
+
+  .diff-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
+  .diff-controls select {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; font-weight: 600; min-width: 280px;
+  }
+  .preset-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .preset-btn {
+    background: var(--panel-2); color: var(--muted); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 8px; font-size: 0.8rem; cursor: pointer;
+  }
+  .preset-btn:hover { color: var(--text); border-color: var(--blue); }
+  table.diff-tbl { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  table.diff-tbl th, table.diff-tbl td { padding: 9px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+  table.diff-tbl th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; background: var(--panel-2); }
+  table.diff-tbl tr.changed td { background: rgba(251, 191, 36, 0.08); }
+  table.diff-tbl tr.changed td.status-cell { color: var(--amber); font-weight: 700; }
+  table.diff-tbl tr.same td.status-cell { color: var(--muted); }
+  .diff-summary {
+    margin-bottom: 12px; padding: 10px 14px; border-radius: 10px;
+    font-size: 0.9rem; font-weight: 600; border: 1px solid var(--border);
+  }
+  .diff-summary.clean-1 { background: var(--green-bg); border-color: rgba(52,211,153,0.4); color: #a7f3d0; }
+  .diff-summary.multi { background: var(--amber-bg); border-color: rgba(251,191,36,0.4); color: #fde68a; }
+
+  .board-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 920px) { .board-3 { grid-template-columns: 1fr; } }
+  .col-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+  .col-card h3 { font-size: 1rem; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .item-card {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 10px;
+  }
+  .item-card .t { font-weight: 700; font-size: 0.9rem; margin-bottom: 3px; }
+  .item-card .e { font-size: 0.82rem; color: var(--muted); }
+  .item-card .b { font-size: 0.78rem; font-weight: 600; margin-top: 5px; display: inline-block; padding: 2px 7px; border-radius: 6px; }
+
+  .ladder { display: flex; flex-direction: column; gap: 12px; }
+  .rung {
+    display: grid; grid-template-columns: 205px 1fr 250px; gap: 14px; align-items: center;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+  }
+  @media (max-width: 860px) { .rung { grid-template-columns: 1fr; } }
+  .rung.base { border-color: var(--purple); background: linear-gradient(90deg, rgba(167,139,250,0.09), var(--panel)); }
+  .rung.next { border-color: var(--green); background: linear-gradient(90deg, rgba(52,211,153,0.08), var(--panel)); }
+  .rung-badge { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+  .rung-title { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+  .gate-box { background: var(--panel-2); border: 1px dashed var(--border); border-radius: 10px; padding: 10px 12px; font-size: 0.82rem; }
+  .arrow-down { text-align: center; color: var(--blue); font-weight: 700; font-size: 0.85rem; }
+  code { background: rgba(255,255,255,0.07); padding: 1px 5px; border-radius: 5px; font-size: 0.84em; color: #c7d9f8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Starry Night RL Painter — Complete Experiment Lineage & Audit Map (Exp 0–29)</h1>
+      <p>Full checkpoint-verified genealogy from Exp 0 through our 1-variable isolation suite (Exp 17–25) and both tested combinations (Combo A Exp 26–27, Combo B Exp 28–29) — proving <strong>Experiment 24</strong> as the undefeated champion at <strong>61.2% Structural Similarity / 83.0% R²</strong> (@48k) and <strong>66.0% / 84.9% / 25.11 dB</strong> (@96k)!</p>
+    </div>
+    <div class="legend">
+      <span class="pill clean">Clean 1-Variable Test</span>
+      <span class="pill confounded">Multi-Change / Negative Interaction</span>
+      <span class="pill ruledout">Ruled Out / Hurt</span>
+      <span class="pill record">Champion / Record</span>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab('tree', this)">1. Visual Lineage Tree (Exp 0–29)</button>
+    <button class="tab-btn" onclick="showTab('diff', this)">2. Diff Any Two Experiments</button>
+    <button class="tab-btn" onclick="showTab('board', this)">3. Clean Verdict Scorecard</button>
+    <button class="tab-btn" onclick="showTab('ladder', this)">4. Final Showdown & Takeaways</button>
+  </div>
+
+  <!-- TAB 1: LINEAGE TREE -->
+  <div id="tab-tree" class="tab-pane active">
+    <div class="tree-layout">
+      <div class="tree-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:0.95rem;">Click any experiment node to inspect exact audited settings, diffs, and scores</strong>
+          <span style="font-size:0.78rem;color:var(--muted);">Dashed = confounded · Solid = clean 1-var lineage</span>
+        </div>
+        <div class="tree-scroll">
+          <svg class="lineage" viewBox="0 0 880 1000" id="lineage-svg"></svg>
+        </div>
+      </div>
+      <div class="inspector-card" id="inspector"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: DIFF TOOL -->
+  <div id="tab-diff" class="tab-pane">
+    <div class="card">
+      <div class="preset-bar">
+        <span style="font-size:0.8rem;color:var(--muted);align-self:center;">Quick audits:</span>
+        <button class="preset-btn" onclick="setDiff('exp8','exp24')">🏆 Champion: Exp 8 vs Exp 24 (Camera v2 ONLY, +1.5% / +2.4%)</button>
+        <button class="preset-btn" onclick="setDiff('exp24','exp27')">Combo A Test: Exp 24 vs Exp 27 (+10% Opacity on Cam v2, −8.6%)</button>
+        <button class="preset-btn" onclick="setDiff('exp24','exp29')">Combo B Test: Exp 24 vs Exp 29 (+Sharp NEAREST on Cam v2, −3.1%)</button>
+        <button class="preset-btn" onclick="setDiff('exp7','exp21')">Top 500k Base: Exp 7 vs Exp 21 (10% Opacity Floor ONLY, +2.1%)</button>
+        <button class="preset-btn" onclick="setDiff('exp7','exp18')">Clean 1-var: Exp 7 vs Exp 18 (Camera v2 Train ONLY, +1.0%)</button>
+        <button class="preset-btn" onclick="setDiff('exp7','exp19')">Clean 1-var: Exp 7 vs Exp 19 (Sharp NEAREST ONLY, +1.1%)</button>
+        <button class="preset-btn" onclick="setDiff('exp7','exp20')">Mystery Solved: Exp 7 vs Exp 20 (+10th Scale Ch ONLY, −9.8%!)</button>
+        <button class="preset-btn" onclick="setDiff('exp7','exp17')">Clean 1-var: Exp 7 vs Exp 17 (Smooth Walls ONLY, −4.7%)</button>
+      </div>
+      <div class="diff-controls">
+        <div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-bottom:4px;">BASELINE (EXPERIMENT A)</div>
+          <select id="selA" onchange="renderDiff()"></select>
+        </div>
+        <div style="font-weight:700;color:var(--muted);padding-top:16px;">vs.</div>
+        <div>
+          <div style="font-size:0.74rem;color:var(--muted);margin-bottom:4px;">COMPARISON (EXPERIMENT B)</div>
+          <select id="selB" onchange="renderDiff()"></select>
+        </div>
+      </div>
+      <div id="diffSummary" class="diff-summary"></div>
+      <table class="diff-tbl" id="diffTable"></table>
+    </div>
+  </div>
+
+  <!-- TAB 3: SCORECARD -->
+  <div id="tab-board" class="tab-pane">
+    <div class="board-3">
+      <div class="col-card">
+        <h3 style="color:var(--green);">✅ Cleanly Proven Wins</h3>
+        <div class="item-card">
+          <div class="t">Camera v2 Training + Fine-Tuning (Cooldown 6.0, pad=0)</div>
+          <div class="e">The ONLY variable that won cleanly at BOTH Stage 1 (Exp 18: +1.0%) AND Stage 2 (Exp 24: +1.5% @48k, +2.4% @24k) — keeping stroke length widely dynamic (+0.82 ± 0.27)!</div>
+          <span class="b pill record">61.2% SSIM · 83.0% R² · 78.0% @128px</span>
+        </div>
+        <div class="item-card">
+          <div class="t">10% Opacity Floor (alpha_min: 0.18 → 0.10) — Stage 1</div>
+          <div class="e">Biggest single 500k-base jump (Exp 21: +2.1% SSIM, +0.9% R²). Giving the bottom of the opacity slider breathing room naturally lifted alpha off the −1.00 dead wall (−0.54 ± 0.15)!</div>
+          <span class="b pill clean">55.3% → 57.4% @48k (500k Base #1!)</span>
+        </div>
+        <div class="item-card">
+          <div class="t">Sharp NEAREST Patch Upscaling — Stage 1</div>
+          <div class="e">Training with unblurred NEAREST magnification on small patches (Exp 19) jumped +1.1% SSIM / +0.7% R² at 500k with silky straight/gentle curves (|bend| = 0.23).</div>
+          <span class="b pill clean">55.3% → 56.4% @48k (500k Base #2)</span>
+        </div>
+        <div class="item-card">
+          <div class="t">Stage-2 Fine-Tuning (r=2.0 → 1.0 + Resume std ≥ 0.235)</div>
+          <div class="e">Exp 7 → Exp 8 (+4.4% SSIM) and Exp 18 → Exp 24 (+4.9% SSIM). Re-enabling mild exploration (std ≥ 0.235) on resume was essential (Exp 23 without it stalled; Exp 23b/24/25 with it jumped!).</div>
+          <span class="b pill clean">+4.4% to +4.9% SSIM @48k</span>
+        </div>
+        <div class="item-card">
+          <div class="t">Proximal Policy Optimization + 60/40 Loss + 6 Epochs</div>
+          <div class="e">Direct exact canvas scores + 7.5× CPU speed decisively beat Soft Actor-Critic on CPU (Exp 8 vs Exp 13), and 60/40 color-first loss avoided curly horseshoe saturation.</div>
+          <span class="b pill clean">Foundation of all top models</span>
+        </div>
+      </div>
+
+      <div class="col-card">
+        <h3 style="color:var(--amber);">⚠️ Negative Interactions Discovered</h3>
+        <div class="item-card">
+          <div class="t">Combo A: Camera v2 + 10% Opacity Floor (Exp 26–27)</div>
+          <div class="e">Both won solo (+1.0% and +2.1% at 500k), yet combining them dropped to 51.0% → 52.6% @48k! Under Camera v2's rapid 1-hit sweep, PPO retreated to sheer 10% paint (alpha = −1.00) and curled strokes into tight blobs (|bend| = 0.84–0.90), leaving the canvas hazy and under-pigmented.</div>
+          <span class="b pill ruledout">52.6% vs Exp 24's 61.2% (−8.6%)</span>
+        </div>
+        <div class="item-card">
+          <div class="t">Combo B: Camera v2 + Sharp NEAREST Zoom (Exp 28–29)</div>
+          <div class="e">Restoring 18% opacity jumped +5.5% over Combo A (58.1% @48k), yet pairing NEAREST with Camera v2's rapid jump-cut sweep STILL triggered curly horseshoe lock-in (|bend| = 0.94, len = +0.97) — losing the smooth gradient flow that BILINEAR gave Exp 24 (|bend| = 0.39, len = +0.82 ± 0.27)!</div>
+          <span class="b pill confounded">58.1% vs Exp 24's 61.2% (−3.1%)</span>
+        </div>
+        <div class="item-card">
+          <div class="t">Why Smooth BILINEAR + 18% Opacity Fits Camera v2 Best</div>
+          <div class="e">Camera v2 visits each tile briefly and moves on. BILINEAR shows clean directional color gradients on a single glance, while the 18% floor guarantees enough paint per visit — keeping strokes sleek, directional, and dynamically sized.</div>
+          <span class="b pill clean">Explains Exp 24's +3.1% to +8.6% lead!</span>
+        </div>
+        <div class="item-card">
+          <div class="t">Resume Camera Shock (Exp 22)</div>
+          <div class="e">Resuming Exp 7 (trained on Camera v1) directly onto Camera v2 at 2× higher LR without a std floor spiked approx_kl to 3.09. Matching Stage 1 & 2 cameras (Exp 18 → Exp 24) avoided the shock completely.</div>
+          <span class="b pill confounded">Keep Stage 1 & 2 on the same camera</span>
+        </div>
+      </div>
+
+      <div class="col-card">
+        <h3 style="color:var(--red);">❌ Cleanly Ruled Out</h3>
+        <div class="item-card">
+          <div class="t">10th Zoom-Scale Channel (Exp 20) — Mystery Solved!</div>
+          <div class="e">Adding ONLY the 10th log-scale plane to Exp 7 crashed @48k from 55.3% → 45.5% (−9.8% SSIM, −8.7% R²)! Because r=1.0 is out-of-distribution for a channel trained on r=2.0, it breaks zero-shot scale generalization.</div>
+          <span class="b pill ruledout">−9.8% SSIM — NEVER use!</span>
+        </div>
+        <div class="item-card">
+          <div class="t">Smooth tanh Walls + Tail Spring on Exp 7 (Exp 17)</div>
+          <div class="e">Clean 1-variable test vs Exp 7 dropped 55.3% → 50.6% (−4.7% SSIM). Penalizing |raw| > 0.70 pulled useful extreme colors/lengths inward and collapsed exploration std to 0.11. Lowering alpha_min (Exp 21) unlocked opacity much more cleanly!</div>
+          <span class="b pill ruledout">−4.7% SSIM — Drop!</span>
+        </div>
+        <div class="item-card">
+          <div class="t">max+mean Tile Pooling (Exp 10–11)</div>
+          <div class="e">Direct swap on Exp 8 and Exp 11 proved mean pooling beats max+mean on both models (−1.4% R²).</div>
+          <span class="b pill ruledout">−1.4% R² — Drop!</span>
+        </div>
+        <div class="item-card">
+          <div class="t">36×36 No-Zoom Box Floor (Exp 14) & Eye/Brush Split (Exp 12)</div>
+          <div class="e">Exp 14 never painted shorter than 29px inside 36×36 (23.3% @24k); Exp 12 blinded the Art Critic (−0.05 corr). The shrinking magnifying-glass box is essential.</div>
+          <span class="b pill ruledout">23.3% @24k — Drop!</span>
+        </div>
+        <div class="item-card">
+          <div class="t">Soft Actor-Critic on Laptop CPU (Exp 13)</div>
+          <div class="e">Even cleanly isolated (Option A), 7.5× slower CPU throughput + blurry Art Critic middleman trailed PPO by −17.8% SSIM in more wall-clock time.</div>
+          <span class="b pill ruledout">36.3% vs 54.1% @24k — Drop!</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: FINAL SHOWDOWN & TAKEAWAYS -->
+  <div id="tab-ladder" class="tab-pane">
+    <div class="ladder">
+      <div class="rung base">
+        <div>
+          <div class="rung-badge" style="color:var(--purple);">Undefeated All-Time Champion</div>
+          <div class="rung-title">Experiment 24 (750k)</div>
+          <div style="font-size:0.8rem;color:var(--muted);margin-top:4px;">Exp 18 (Cam v2) + Stage-2 r=1.0</div>
+        </div>
+        <div style="font-size:0.86rem;">
+          <strong>Proven winning recipe:</strong> <code>CoordConvPatchCNN</code> (302,311 params, 9-ch scale-invariant, <code>pi/vf=[192,96]</code>) · <code>6</code> epochs · <code>0.35/0.25/0.20/0.20</code> loss · <strong>Camera v2 (<code>cd=6.0</code>, <code>pad=0</code>)</strong> · <strong>BILINEAR</strong> zoom · <strong>18–94%</strong> opacity · Stage-2 resume with <code>std ≥ 0.235</code>. Zero-shot generalizes to unseen sunset at <strong>65.1% SSIM</strong>!
+        </div>
+        <div class="gate-box">
+          <strong>All-Time Records:</strong><br/>
+          @24k: <strong>56.3%</strong> SSIM · <strong>80.9%</strong> R²<br/>
+          @48k: <strong>61.2%</strong> SSIM · <strong>83.0%</strong> R² · 24.59 dB<br/>
+          @96k: <strong>66.0%</strong> SSIM · <strong>84.9%</strong> R² · 25.11 dB<br/>
+          @128px (@48k): <strong>78.0%</strong> SSIM · <strong>90.2%</strong> R²
+        </div>
+      </div>
+
+      <div class="arrow-down">▼ COMBINATION SHOWDOWN RESULTS (BOTH TESTED FROM SCRATCH, SEED 42)</div>
+
+      <div class="rung">
+        <div>
+          <div class="rung-badge" style="color:var(--red);">Combo A — Tested (Negative Interaction)</div>
+          <div class="rung-title">Exp 26 → Exp 27 (750k)</div>
+          <div style="font-size:0.8rem;color:var(--muted);margin-top:4px;">Camera v2 + 10% Opacity Floor</div>
+        </div>
+        <div style="font-size:0.86rem;">
+          Trained from scratch with Camera v2 + <code>alpha_min = 0.10</code>. Slammed opacity to <code>−1.00</code> (10% sheer paint) and curled strokes into tight blobs (<code>|bend| = 0.84–0.90</code>), washing out contrast on rapid Camera v2 sweeps.
+        </div>
+        <div class="gate-box">
+          <strong>Actual Scores:</strong><br/>
+          500k (Exp 26): <code>51.0%</code> SSIM · <code>77.7%</code> R²<br/>
+          750k (Exp 27): <strong>52.6%</strong> SSIM · <strong>77.8%</strong> R² · 23.42 dB<br/>
+          Delta vs Exp 24: <strong style="color:var(--red);">−8.6% SSIM</strong>
+        </div>
+      </div>
+
+      <div class="rung">
+        <div>
+          <div class="rung-badge" style="color:var(--amber);">Combo B — Tested (Negative Interaction)</div>
+          <div class="rung-title">Exp 28 → Exp 29 (750k)</div>
+          <div style="font-size:0.8rem;color:var(--muted);margin-top:4px;">Camera v2 + Sharp NEAREST (18% Opacity)</div>
+        </div>
+        <div style="font-size:0.86rem;">
+          Dropped the failing 10% opacity floor back to 18% and paired Camera v2 with Sharp <code>NEAREST</code> zoom. Restored contrast (+5.5% over Combo A), but harsh pixelated patches under Camera v2 still triggered horseshoe curl lock-in (<code>|bend| = 0.94</code>, <code>len = +0.97</code>).
+        </div>
+        <div class="gate-box">
+          <strong>Actual Scores:</strong><br/>
+          500k (Exp 28): <code>54.9%</code> SSIM · <code>80.1%</code> R²<br/>
+          750k (Exp 29): <strong>58.1%</strong> SSIM · <strong>81.7%</strong> R² · 24.26 dB<br/>
+          Delta vs Exp 24: <strong style="color:var(--amber);">−3.1% SSIM</strong>
+        </div>
+      </div>
+
+      <div class="rung next">
+        <div>
+          <div class="rung-badge" style="color:var(--green);">Key Scientific Lesson</div>
+          <div class="rung-title">Simpler Won (Why We Test!)</div>
+          <div style="font-size:0.8rem;color:var(--muted);margin-top:4px;">1-Var Wins Don't Always Stack</div>
+        </div>
+        <div style="font-size:0.86rem;">
+          Had we blindly stacked all three 500k winners together without testing, we would have shipped a model <strong>3% to 8.6% worse</strong> than <strong>Experiment 24</strong>! Keeping <code>|bend|</code> gentle (<code>0.39</code>) and stroke length dynamically responsive (<code>±0.27</code>) turned out to be the real secret behind crisp Van Gogh brushwork.
+        </div>
+        <div class="gate-box">
+          <strong>Optional Future Directions:</strong><br/>
+          1. Stage-3 fine-tune of Exp 24 at <code>r=0.5</code><br/>
+          2. Higher-res <code>512×512</code> zero-shot painting<br/>
+          3. Multi-image training for universal painter
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const EXPS = {
+  exp0: {
+    id: 'exp0', short: 'Exp 0', label: '30-Tri Global', sub: 'Initial 64px global canvas',
+    parent: null, status: 'ruledout', x: 80, y: 50,
+    scores: { s24: '—', s48: '—', s128: '18.2% SSIM', r2: '25.1% R²', psnr: '—' },
+    cfg: {
+      algo: 'PPO', arch: 'SB3 default CNN', params: '~1.7M', steps: '100k', min_r: 'Full canvas',
+      brush: 'Triangle', loss: 'Raw delta-MSE', epochs: '8', lr: '1.5e-4',
+      cam: 'None (global)', walls: 'Hard clip', obs: '64×64 RGB (3-ch)', upscale: '—', alpha: '10–86%'
+    },
+    diffs: [{ txt: 'Initial baseline from project plan.', kind: 'clean-chg' }],
+    finding: 'Muddy wash while falsely claiming 98.5% similarity (1 − MSE). Exposed the need for honest SSIM/R² and local patch attention.'
+  },
+  base: {
+    id: 'base', short: 'Base', label: '1k Attention', sub: '128px · Perceptual loss',
+    parent: 'exp0', status: 'clean', x: 245, y: 50,
+    scores: { s24: '27.1% (@1k)', s48: '—', s128: '40.5% SSIM', r2: '72.6% R²', psnr: '—' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '120k', min_r: '4.1 px',
+      brush: 'Triangle', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Coarse-to-fine local attention patches + composite perceptual loss + honest SSIM/R².', kind: 'clean-chg' }],
+    finding: 'Huge leap (18.2% → 40.5% @128px SSIM). Established our patch-RL foundation.'
+  },
+  exp14: {
+    id: 'exp14', short: 'Exp 1–4', label: 'Scale to 256px', sub: 'Ablations → 4k tri 256px',
+    parent: 'base', status: 'clean', x: 415, y: 50,
+    scores: { s24: '32.2% (@4k)', s48: '—', s128: '50.7% SSIM', r2: '78.9% R²', psnr: '22.16 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '250k', min_r: '4.0 px',
+      brush: 'Triangle', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Individual ablations (Exp 1–3) confirmed strokes, steps, and 256px all helped → combined in Exp 4.', kind: 'clean-chg' }],
+    finding: 'First clearly recognizable Starry Night (50.7% @128px SSIM).'
+  },
+  exp56: {
+    id: 'exp56', short: 'Exp 5–6', label: 'Curved Brush', sub: '5-strand Bézier · 8k strokes',
+    parent: 'exp14', status: 'clean', x: 585, y: 50,
+    scores: { s24: '37.7% (@16k)', s48: '—', s128: '57.9% (@16k)', r2: '80.8% (@16k)', psnr: '22.40 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '250k', min_r: '3.0 px',
+      brush: 'Bristle-brush (5-strand Bézier)', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Swapped triangles → tapered curved 5-bristle oil strokes (Exp 5) and scaled to 8k / r=3 (Exp 6).', kind: 'clean-chg' }],
+    finding: 'Matched/beat triangles numerically while looking like a real oil painting; painted unseen sunset zero-shot in Van Gogh’s palette (64.6% SSIM)!'
+  },
+  exp7: {
+    id: 'exp7', short: 'Exp 7', label: '500k r=2 Base', sub: 'Locked Baseline (302,311 params)',
+    parent: 'exp56', status: 'clean', x: 440, y: 170,
+    scores: { s24: '51.8% (Cam v2)', s48: '55.3% (Cam v2)', s128: '73.3% @48k', r2: '81.0% @48k', psnr: '24.10 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k', min_r: '2.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Added 1px curved fine-liner mode (thickness < 1.0), min_r=2.0, trained 500k steps.', kind: 'clean-chg' }],
+    finding: 'Our rock-solid 500k baseline (55.3% SSIM / 81.0% R² @48k on Cam v2, |bend|=0.46) from which every isolated test (Exp 17–21) and Stage-2 fine-tune branched.'
+  },
+  exp8: {
+    id: 'exp8', short: 'Exp 8', label: 'Stage-2 Base FT', sub: 'Exp 7 + 250k @ r=1.0 (Prev Record)',
+    parent: 'exp7', status: 'clean', x: 100, y: 310,
+    scores: { s24: '53.9% (Cam v2)', s48: '59.7% (Cam v2)', s128: '76.8% @48k', r2: '82.8% @48k', psnr: '24.53 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k + 250k = 750k', min_r: '1.0 px (from 2.0)',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '1.2e-4 → 2.4e-5 (std≥0.235)',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Stage-2 fine-tune of Exp 7 (+250k @ r=1.0, std floor ≥ 0.235).', kind: 'clean-chg' }],
+    finding: 'Previous all-time record: 59.7% SSIM / 82.8% R² @48k (76.8% / 90.0% @128px). Proved 2-stage curriculum works (+4.4% SSIM over Exp 7).'
+  },
+  exp9: {
+    id: 'exp9', short: 'Exp 9', label: '500k r=1 Scratch', sub: 'Scratch vs Curriculum',
+    parent: 'exp7', status: 'clean', x: 760, y: 210,
+    scores: { s24: '51.5% (Cam v2)', s48: '56.7% (Cam v2)', s128: '73.5% @48k', r2: '79.6% @48k', psnr: '23.80 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k', min_r: '1.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Changed ONLY min_brush_radius: 2.0 → 1.0 from scratch.', kind: 'clean-chg' }],
+    finding: 'Strong 56.7% @48k SSIM, though lower R² (79.6% vs Exp 7’s 81.0%) and curlier |bend|=0.88.'
+  },
+  exp1011: {
+    id: 'exp1011', short: 'Exp 10–11', label: '703k Detour', sub: '5+ changes at once (Confounded)',
+    parent: 'exp9', status: 'confounded', x: 760, y: 330,
+    scores: { s24: '47.0% / 44.8%', s48: '—', s128: '63.7% / 60.5%', r2: '73.6% / 71.6%', psnr: '22.36 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'ScaleAwarePatchCNN', params: '703,191 (pi/vf 256,128)', steps: '500k / 1M', min_r: '1.0 px',
+      brush: 'Bristle-brush', loss: '0.30 / 0.20 / 0.25 / 0.25 (50/50!)', epochs: '4 (!)', lr: '2.5e-4 → 2.0e-5',
+      cam: 'max+mean, cd=0.70, pad=0 (!)', walls: 'Hard clip', obs: '36×36 zoomed (10-ch scale!)', upscale: 'NEAREST', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Bundled 5+ changes at once (10th scale channel + 703k CNN + max+mean + 50/50 loss + 4 epochs).', kind: 'accidental' }],
+    finding: 'Regressed sharply (44.8% after 1M steps). Later isolated in Exp 20: the 10th scale channel alone caused −9.8% SSIM!'
+  },
+  exp1214: {
+    id: 'exp1214', short: 'Exp 12–14', label: 'SAC + 36×36', sub: 'Option A (36.3%) · Option B (23.3%)',
+    parent: 'exp1011', status: 'ruledout', x: 760, y: 455,
+    scores: { s24: '36.3% / 23.3%', s48: '—', s128: '53.2% / 30.8%', r2: '62.6% / 46.0%', psnr: '21.16 dB' },
+    cfg: {
+      algo: 'SAC (gamma=0)', arch: 'FastReticlePatchCNN', params: '880,042', steps: '100k (~16–18m)', min_r: '1.0 (E13) / 18.0 (E14)',
+      brush: 'Bristle-brush', loss: '50/50 + arcsinh', epochs: '1 grad/step', lr: '4.0e-4 → 6.0e-5',
+      cam: 'Camera v2 (cd=6.0, pad=0)', walls: 'Smooth tanh (SAC)', obs: 'Zoomed (E13) / 36×36 floor (E14)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [
+      { txt: 'Exp 13 (Option A): Clean SAC test on zoomed box (36.3% @24k vs PPO 54.1%).', kind: 'clean-chg' },
+      { txt: 'Exp 14 (Option B): Clean 36×36 no-zoom box test (23.3% @24k — shortest stroke was 29.3px!).', kind: 'clean-chg' }
+    ],
+    finding: 'Cleanly ruled out both SAC on CPU (7.5× slower + approximate Art Critic) and the 36×36 no-zoom box (micro-details drowned out in 1,296-pixel box).'
+  },
+  exp1516: {
+    id: 'exp1516', short: 'Exp 15–16', label: 'Cam v2 / Smooth', sub: 'Confounded vs E7 · Clean E15→E16',
+    parent: 'exp1011', status: 'confounded', x: 760, y: 580,
+    scores: { s24: '50.6% / 51.5%', s48: '54.0% / 55.6%', s128: '72.2% / 73.1%', r2: '78.7% / 80.1%', psnr: '23.90 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '315,047 (pi/vf 192,128!)', steps: '500k', min_r: '1.0 px',
+      brush: 'Bristle-brush', loss: '50/50 leftover (!)', epochs: '4 leftover (!)', lr: '2.5e-4 → 4.5e-5',
+      cam: 'Camera v2 (cd=6.0, pad=0)', walls: 'Hard clip (E15) / Smooth (E16)', obs: '36×36 zoomed (9-ch)', upscale: 'NEAREST', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Accidentally carried Exp 10’s 50/50 loss, 4 epochs, and [192,128] head — led directly to our strict checkpoint audit!', kind: 'accidental' }],
+    finding: 'Prompted our strict 1-variable reset against Exp 7 (Exp 17–25).'
+  },
+  // === STRICT 1-VARIABLE ISOLATED 500k BASES FROM EXP 7 ===
+  exp17: {
+    id: 'exp17', short: 'Exp 17', label: 'Smooth Walls', sub: '1-Var vs E7 (−4.7% — Ruled Out)',
+    parent: 'exp7', status: 'ruledout', x: 255, y: 310,
+    scores: { s24: '47.5% (Cam v2)', s48: '50.6% (Cam v2)', s128: '70.0% @48k', r2: '78.4% @48k', psnr: '23.55 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k', min_r: '2.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Smooth tanh(2.5x) + tail spring', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'STRICTLY 1 CHANGE vs Exp 7: smooth_actions = True.', kind: 'clean-chg' }],
+    finding: 'Ruled out cleanly (−4.7% SSIM vs Exp 7). Tail spring pulled useful extreme colors/lengths inward and collapsed exploration std to 0.11.'
+  },
+  exp20: {
+    id: 'exp20', short: 'Exp 20', label: '+10th Scale Ch', sub: '1-Var vs E7 (−9.8% — Killer Found!)',
+    parent: 'exp7', status: 'ruledout', x: 605, y: 310,
+    scores: { s24: '44.5% (Cam v2)', s48: '45.5% (Cam v2)', s128: '64.0% @48k', r2: '72.3% @48k', psnr: '22.46 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,527 (+216 ch10)', steps: '500k', min_r: '2.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (10-ch scale)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'STRICTLY 1 CHANGE vs Exp 7: include_scale_channel = True.', kind: 'clean-chg' }],
+    finding: 'SOLVED THE EXP 10/11 MYSTERY! Dropped −9.8% SSIM / −8.7% R² because r=1.0 is out-of-distribution for a scale channel trained down to r=2.0. Keep 9-ch scale-invariant!'
+  },
+  exp18: {
+    id: 'exp18', short: 'Exp 18', label: 'Cam v2 Train', sub: '1-Var vs E7 (+1.0% — WIN!)',
+    parent: 'exp7', status: 'clean', x: 255, y: 455,
+    scores: { s24: '52.3% (Cam v2)', s48: '56.3% (Cam v2)', s128: '73.8% @48k', r2: '81.2% @48k', psnr: '24.16 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k', min_r: '2.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v2 (cd=6.0, pad=0)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'STRICTLY 1 CHANGE vs Exp 7: Training Camera v1 → Camera v2 (visit_penalty=6.0, fine_pad=0).', kind: 'clean-chg' }],
+    finding: 'CLEAN WIN (+1.0% SSIM @48k, +0.5% @24k)! Kept stroke length dynamic (+0.87 ± 0.20) and ultra-smooth curves (|bend|=0.33), setting up our 61.2% record in Exp 24!'
+  },
+  exp19: {
+    id: 'exp19', short: 'Exp 19', label: 'NEAREST Zoom', sub: '1-Var vs E7 (+1.1% — WIN!)',
+    parent: 'exp7', status: 'clean', x: 440, y: 455,
+    scores: { s24: '51.7% (Cam v2)', s48: '56.4% (Cam v2)', s128: '74.1% @48k', r2: '81.7% @48k', psnr: '24.27 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k', min_r: '2.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'NEAREST (sharp!)', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'STRICTLY 1 CHANGE vs Exp 7: sharp_upscale = True (NEAREST when zooming small patches).', kind: 'clean-chg' }],
+    finding: 'CLEAN WIN (+1.1% SSIM, +0.7% R², +0.17 dB PSNR @48k)! Produced ultra-clean curves (|bend|=0.23) and crisp edges.'
+  },
+  exp21: {
+    id: 'exp21', short: 'Exp 21 ★', label: 'Alpha 10% Floor', sub: '1-Var vs E7 (+2.1% — #1 500k BASE!)',
+    parent: 'exp7', status: 'record', x: 605, y: 455,
+    scores: { s24: '53.3% (Cam v2)', s48: '57.4% (Cam v2)', s128: '75.3% @48k', r2: '81.9% @48k', psnr: '24.30 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k', min_r: '2.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '10–94% (!)'
+    },
+    diffs: [{ txt: 'STRICTLY 1 CHANGE vs Exp 7: alpha_min: 0.18 → 0.10 (10% opacity floor).', kind: 'clean-chg' }],
+    finding: '#1 500k BASE OF THE ENTIRE PROJECT (+2.1% SSIM / +0.9% R² over Exp 7)! Lowering the floor gave opacity natural breathing room, lifting it off the −1.00 wall to −0.54 (±0.15)!'
+  },
+  // === ISOLATED STAGE-2 FINE-TUNES ===
+  exp22: {
+    id: 'exp22', short: 'Exp 22', label: 'E7 → Cam v2 FT', sub: 'Camera switch shock (KL=3.09)',
+    parent: 'exp7', status: 'ruledout', x: 100, y: 455,
+    scores: { s24: 'Stalled @ Step 0', s48: '—', s128: '—', r2: '73.8% @4k (Step 0)', psnr: '22.70 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k + 250k', min_r: '1.0 px',
+      brush: 'Bristle-brush', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '1.2e-4 → 2.4e-5 (no std floor)',
+      cam: 'Switched v1 → v2 on resume (!)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Resumed Exp 7 (Cam v1) onto Cam v2 at 2× higher LR without std floor → KL spiked to 3.09.', kind: 'clean-chg' }],
+    finding: 'Important lesson: match training camera across Stage 1 and Stage 2 (as in Exp 18 → Exp 24) and use std ≥ 0.235 on resume.'
+  },
+  exp24: {
+    id: 'exp24', short: 'Exp 24 🏆', label: 'Cam v2 Stage-2', sub: 'UNDEFEATED CHAMPION: 61.2% @48k · 66.0% @96k!',
+    parent: 'exp18', status: 'record', x: 255, y: 625,
+    scores: { s24: '56.3% (Cam v2)', s48: '61.2% (66.0% @96k)', s128: '78.0% @48k', r2: '83.0% (84.9% @96k)', psnr: '24.59 dB (25.11 @96k)' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k + 250k = 750k', min_r: '1.0 px (from 2.0)',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '1.2e-4 → 2.4e-5 (std≥0.235)',
+      cam: 'Camera v2 (cd=6.0, pad=0)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'STRICTLY 1 VARIABLE vs Exp 8 (across both stages): Camera v2 (visit_penalty=6.0, fine_pad=0) ONLY!', kind: 'clean-chg' }],
+    finding: 'UNDEFEATED ALL-TIME CHAMPION! Beat both Combo A (+8.6%) and Combo B (+3.1%), hit 61.2% @48k (78.0% / 90.2% @128px), scaled zero-shot to 66.0% SSIM / 84.9% R² / 25.11 dB @96k, and painted the unseen geometric sunset at 65.1% SSIM! Secret: dynamic length (+0.82 ± 0.27) + gentle flow curves (|bend|=0.39).'
+  },
+  exp25: {
+    id: 'exp25', short: 'Exp 25', label: 'NEAREST Stage-2', sub: 'Exp 19 + 250k @ r=1.0 (Cam v1)',
+    parent: 'exp19', status: 'clean', x: 440, y: 625,
+    scores: { s24: '53.5% (Cam v2)', s48: '58.5% (Cam v2)', s128: '75.3% @48k', r2: '81.2% @48k', psnr: '24.14 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k + 250k = 750k', min_r: '1.0 px (from 2.0)',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '1.2e-4 → 2.4e-5 (std≥0.235)',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'NEAREST (sharp!)', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'STRICTLY 1 VARIABLE vs Exp 8 (across both stages): sharp_upscale = True (NEAREST) ONLY!', kind: 'clean-chg' }],
+    finding: 'Gained +2.1% over Exp 19 (56.4% → 58.5% @48k) and kept smooth curves (|bend|=0.35), though trailed Exp 8 (59.7%) and Exp 24 (61.2%) as length froze at +1.00 on Camera v1.'
+  },
+  exp23b: {
+    id: 'exp23b', short: 'Exp 23b', label: 'Alpha 10% Stage-2', sub: 'Exp 21 + 250k @ r=1.0 (Cam v1)',
+    parent: 'exp21', status: 'clean', x: 605, y: 625,
+    scores: { s24: '53.6% (Cam v2)', s48: '56.9% (Cam v2)', s128: '74.4% @48k', r2: '80.7% @48k', psnr: '24.04 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k + 250k = 750k', min_r: '1.0 px (from 2.0)',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '1.2e-4 → 2.4e-5 (std≥0.235)',
+      cam: 'Camera v1 (cd=0.70, pad=1)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '10–94% (!)'
+    },
+    diffs: [{ txt: 'STRICTLY 1 VARIABLE vs Exp 8 (across both stages): alpha_min = 0.10 ONLY!', kind: 'clean-chg' }],
+    finding: 'Hit 41.2% on 4k strokes, but at 48k dipped slightly below Exp 21 (57.4% → 56.9%) as |bend| drifted up to 0.64 on Camera v1.'
+  },
+  // === TESTED COMBINATIONS (FROM SCRATCH, SEED 42) ===
+  exp26: {
+    id: 'exp26', short: 'Exp 26', label: 'Combo A (500k)', sub: 'Cam v2 + Alpha 10% (Scratch, seed 42)',
+    parent: 'exp18', status: 'ruledout', x: 135, y: 780,
+    scores: { s24: '47.5% (Cam v2)', s48: '51.0% (Cam v2)', s128: '69.1% @48k', r2: '77.7% @48k', psnr: '23.41 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k (from scratch)', min_r: '2.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v2 (cd=6.0, pad=0)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '10–94% (!)'
+    },
+    diffs: [{ txt: '1 CHANGE vs Exp 18: alpha_min: 0.18 → 0.10 (combining Exp 18 Cam v2 + Exp 21 Alpha 10% from scratch).', kind: 'clean-chg' }],
+    finding: 'CLEAN NEGATIVE INTERACTION (−5.3% vs Exp 18, −6.4% vs Exp 21)! On Camera v2’s fast sweep, PPO slammed opacity to −1.00 (10% ultra-sheer) and |bend|=0.90, under-pigmenting the canvas.'
+  },
+  exp27: {
+    id: 'exp27', short: 'Exp 27', label: 'Combo A (750k)', sub: 'Exp 26 + 250k @ r=1.0 (Negative Int.)',
+    parent: 'exp26', status: 'ruledout', x: 135, y: 925,
+    scores: { s24: '48.7% (Cam v2)', s48: '52.6% (Cam v2)', s128: '70.0% @48k', r2: '77.8% @48k', psnr: '23.42 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k + 250k = 750k', min_r: '1.0 px (from 2.0)',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '1.2e-4 → 2.4e-5 (std≥0.235)',
+      cam: 'Camera v2 (cd=6.0, pad=0)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'BILINEAR', alpha: '10–94% (!)'
+    },
+    diffs: [{ txt: 'Stage-2 fine-tune of Exp 26 (+250k @ r=1.0, std ≥ 0.235). Strictly 1 diff vs Exp 24: alpha_min = 0.10.', kind: 'clean-chg' }],
+    finding: 'Gained +1.6% over Exp 26 (51.0% → 52.6%), but stayed locked at alpha=−1.00 / len=+1.00 / |bend|=0.84, visibly hazy and −8.6% behind Exp 24. Confirmed: keep 18% opacity floor with Camera v2!'
+  },
+  exp28: {
+    id: 'exp28', short: 'Exp 28', label: 'Combo B (500k)', sub: 'Cam v2 + NEAREST (Scratch, 18% alpha)',
+    parent: 'exp18', status: 'confounded', x: 375, y: 780,
+    scores: { s24: '51.2% (Cam v2)', s48: '54.9% (Cam v2)', s128: '72.6% @48k', r2: '80.1% @48k', psnr: '23.89 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k (from scratch)', min_r: '2.0 px',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '3.5e-4 → 6.3e-5',
+      cam: 'Camera v2 (cd=6.0, pad=0)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'NEAREST (sharp!)', alpha: '18–94%'
+    },
+    diffs: [{ txt: '1 CHANGE vs Exp 18: sharp_upscale = True (combining Exp 18 Cam v2 + Exp 19 NEAREST from scratch, keeping 18% alpha).', kind: 'clean-chg' }],
+    finding: 'Beat Combo A by +3.9% (restoring contrast), yet trailed both solo parents (Exp 18: 56.3%, Exp 19: 56.4%) as blocky NEAREST patches on Camera v2 pushed |bend| up to 0.92 and len to +0.98.'
+  },
+  exp29: {
+    id: 'exp29', short: 'Exp 29', label: 'Combo B (750k)', sub: 'Exp 28 + 250k @ r=1.0 (58.1% @48k)',
+    parent: 'exp28', status: 'confounded', x: 375, y: 925,
+    scores: { s24: '53.3% (Cam v2)', s48: '58.1% (Cam v2)', s128: '75.5% @48k', r2: '81.7% @48k', psnr: '24.26 dB' },
+    cfg: {
+      algo: 'PPO', arch: 'CoordConvPatchCNN', params: '302,311 (pi/vf 192,96)', steps: '500k + 250k = 750k', min_r: '1.0 px (from 2.0)',
+      brush: 'Bristle-brush + 1px fine-liner', loss: '0.35 / 0.25 / 0.20 / 0.20 (60/40)', epochs: '6', lr: '1.2e-4 → 2.4e-5 (std≥0.235)',
+      cam: 'Camera v2 (cd=6.0, pad=0)', walls: 'Hard clip', obs: '36×36 zoomed (9-ch)', upscale: 'NEAREST (sharp!)', alpha: '18–94%'
+    },
+    diffs: [{ txt: 'Stage-2 fine-tune of Exp 28 (+250k @ r=1.0, std ≥ 0.235). Strictly 1 diff vs Exp 24: sharp_upscale = True.', kind: 'clean-chg' }],
+    finding: 'Solid +3.2% Stage-2 jump (54.9% → 58.1%, +5.5% over Combo A), but curly horseshoe strokes (|bend|=0.94, len=+0.97) still trailed Exp 24’s smooth BILINEAR flow (61.2%, |bend|=0.39) by −3.1%.'
+  }
+};
+
+const STATUS_STYLE = {
+  clean:      { fill: '#132823', stroke: '#34d399', badge: 'Clean 1-Var', cls: 'clean' },
+  confounded: { fill: '#2a2212', stroke: '#fbbf24', badge: 'Confounded', cls: 'confounded' },
+  ruledout:   { fill: '#2a1619', stroke: '#f87171', badge: 'Ruled Out', cls: 'ruledout' },
+  record:     { fill: '#211a34', stroke: '#a78bfa', badge: 'Record / #1', cls: 'record' },
+  planned:    { fill: '#142238', stroke: '#60a5fa', badge: 'Next Combo', cls: 'planned' }
+};
+
+let selectedId = 'exp24';
+
+function renderSVG() {
+  const svg = document.getElementById('lineage-svg');
+  const W = 138, H = 58;
+  let out = `<defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4b5c7c"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+  </defs>`;
+
+  Object.values(EXPS).forEach(e => {
+    if (!e.parent) return;
+    const p = EXPS[e.parent];
+    let x1 = p.x, y1 = p.y, x2 = e.x, y2 = e.y;
+    if (Math.abs(y2 - y1) < 20) {
+      x1 += (x2 > x1 ? W/2 : -W/2);
+      x2 += (x2 > x1 ? -W/2 : W/2);
+    } else {
+      y1 += H/2;
+      y2 -= H/2;
+    }
+    const isPlan = e.status === 'planned';
+    const isConf = e.status === 'confounded';
+    const isWin = e.id === 'exp24' || e.id === 'exp18' || e.id === 'exp21';
+    const col = isPlan ? '#60a5fa' : (isConf ? '#fbbf24' : (isWin ? '#34d399' : '#4b5c7c'));
+    const dash = (isPlan || isConf) ? 'stroke-dasharray="5,4"' : '';
+    const mk = isPlan ? 'url(#arr-blue)' : (isConf ? 'url(#arr-amber)' : (isWin ? 'url(#arr-green)' : 'url(#arr)'));
+    const my = (y1 + y2) / 2;
+    let path;
+    if (e.id === 'exp26') {
+      path = `M ${x1 - 24} ${y1} C 165 540, 135 635, ${x2} ${y2}`;
+    } else if (e.id === 'exp28') {
+      path = `M ${x1 + 24} ${y1} C 345 540, 355 635, ${x2} ${y2}`;
+    } else if (Math.abs(y2 - y1) < 20) {
+      path = `M ${x1} ${y1} L ${x2} ${y2}`;
+    } else {
+      path = `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
+    }
+    out += `<path d="${path}" fill="none" stroke="${col}" stroke-width="${isWin ? 2.4 : 1.9}" ${dash} marker-end="${mk}" opacity="0.9"/>`;
+  });
+
+  // Dotted conceptual combo links: Exp 21 (Alpha 10%) -> Exp 26 (Combo A), and Exp 19 (NEAREST) -> Exp 28 (Combo B)
+  out += `<path d="M 605 484 C 660 695, 290 715, 190 751" fill="none" stroke="#f87171" stroke-width="1.4" stroke-dasharray="4,4" marker-end="url(#arr)" opacity="0.55"/>`;
+  out += `<path d="M 440 484 C 525 560, 525 705, 415 751" fill="none" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="4,4" marker-end="url(#arr-amber)" opacity="0.6"/>`;
+
+  Object.values(EXPS).forEach(e => {
+    const st = STATUS_STYLE[e.status];
+    const sel = e.id === selectedId ? 'selected' : '';
+    const dash = e.status === 'planned' ? 'stroke-dasharray="5,3"' : '';
+    out += `<g class="node-g ${sel}" onclick="selectNode('${e.id}')">
+      <rect class="node-box" x="${e.x - W/2}" y="${e.y - H/2}" width="${W}" height="${H}" rx="10"
+        fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.7" ${dash}/>
+      <text x="${e.x}" y="${e.y - 11}" text-anchor="middle" fill="${st.stroke}" font-size="11" font-weight="700">${e.short}</text>
+      <text x="${e.x}" y="${e.y + 4}" text-anchor="middle" fill="#eef4ff" font-size="11.2" font-weight="700">${e.label}</text>
+      <text x="${e.x}" y="${e.y + 19}" text-anchor="middle" fill="#93a1ba" font-size="9.5">${e.scores.s48 !== '—' ? e.scores.s48 : e.scores.s24}</text>
+    </g>`;
+  });
+  svg.innerHTML = out;
+}
+
+function selectNode(id) {
+  selectedId = id;
+  renderSVG();
+  const e = EXPS[id];
+  const st = STATUS_STYLE[e.status];
+  const parentName = e.parent ? `${EXPS[e.parent].short} (${EXPS[e.parent].label})` : 'None (Start)';
+  const diffsHtml = e.diffs.map(d => `<li class="${d.kind}">${d.txt}</li>`).join('');
+  document.getElementById('inspector').innerHTML = `
+    <div class="insp-head">
+      <div>
+        <div class="insp-title">${e.short}: ${e.label}</div>
+        <div class="insp-sub">${e.sub} · Parent: <strong>${parentName}</strong></div>
+      </div>
+      <span class="pill ${st.cls}">${st.badge}</span>
+    </div>
+    <div class="score-strip">
+      <div class="score-box"><div class="k">@24k SSIM</div><div class="v">${e.scores.s24}</div></div>
+      <div class="score-box"><div class="k">@48k SSIM</div><div class="v">${e.scores.s48}</div></div>
+      <div class="score-box"><div class="k">R² / @128px</div><div class="v" style="font-size:0.86rem;">${e.scores.r2}</div></div>
+    </div>
+    <div class="section-lbl">What Changed vs. Parent</div>
+    <ul class="diff-list">${diffsHtml}</ul>
+    <div class="section-lbl">What We Found</div>
+    <div class="finding-box">${e.finding}</div>
+    <div class="section-lbl">Exact Audited Settings</div>
+    <div class="kv-grid">
+      <span class="k">Algorithm</span><span class="v">${e.cfg.algo}</span>
+      <span class="k">CNN & Params</span><span class="v">${e.cfg.params}</span>
+      <span class="k">Timesteps</span><span class="v">${e.cfg.steps}</span>
+      <span class="k">Min Brush Radius</span><span class="v">${e.cfg.min_r}</span>
+      <span class="k">PPO Epochs</span><span class="v">${e.cfg.epochs}</span>
+      <span class="k">Learning Rate</span><span class="v">${e.cfg.lr}</span>
+      <span class="k">Loss Weights</span><span class="v">${e.cfg.loss}</span>
+      <span class="k">Training Camera</span><span class="v">${e.cfg.cam}</span>
+      <span class="k">Action Walls</span><span class="v">${e.cfg.walls}</span>
+      <span class="k">Eye Box</span><span class="v">${e.cfg.obs}</span>
+      <span class="k">Patch Upscale</span><span class="v">${e.cfg.upscale}</span>
+      <span class="k">Opacity Range</span><span class="v">${e.cfg.alpha}</span>
+    </div>
+  `;
+}
+
+const CFG_FIELDS = [
+  ['algo', 'Algorithm'],
+  ['arch', 'CNN Architecture'],
+  ['params', 'Parameter Count & Heads'],
+  ['steps', 'Training Steps'],
+  ['min_r', 'Min Brush Radius'],
+  ['epochs', 'Optimization Epochs'],
+  ['lr', 'Learning Rate Schedule'],
+  ['loss', 'Perceptual Loss Weights'],
+  ['cam', 'Training Camera'],
+  ['walls', 'Action Walls'],
+  ['obs', 'Eye Box / Observation'],
+  ['upscale', 'Patch Zoom Filter'],
+  ['alpha', 'Opacity Floor–Ceiling']
+];
+
+function initDiffSelects() {
+  const sA = document.getElementById('selA');
+  const sB = document.getElementById('selB');
+  Object.values(EXPS).forEach(e => {
+    const opt = `<option value="${e.id}">${e.short} — ${e.label}</option>`;
+    sA.insertAdjacentHTML('beforeend', opt);
+    sB.insertAdjacentHTML('beforeend', opt);
+  });
+  sA.value = 'exp8';
+  sB.value = 'exp24';
+  renderDiff();
+}
+
+function setDiff(a, b) {
+  document.getElementById('selA').value = a;
+  document.getElementById('selB').value = b;
+  renderDiff();
+}
+
+function renderDiff() {
+  const a = EXPS[document.getElementById('selA').value];
+  const b = EXPS[document.getElementById('selB').value];
+  let changedCount = 0;
+  let rows = `<thead><tr><th>Setting</th><th>${a.short}: ${a.label}</th><th>${b.short}: ${b.label}</th><th>Status</th></tr></thead><tbody>`;
+  CFG_FIELDS.forEach(([key, lbl]) => {
+    const same = a.cfg[key] === b.cfg[key];
+    if (!same) changedCount++;
+    rows += `<tr class="${same ? 'same' : 'changed'}">
+      <td><strong>${lbl}</strong></td>
+      <td>${a.cfg[key]}</td>
+      <td>${b.cfg[key]}</td>
+      <td class="status-cell">${same ? 'Identical' : 'CHANGED'}</td>
+    </tr>`;
+  });
+  rows += `<tr><td><strong>@24k SSIM</strong></td><td><strong>${a.scores.s24}</strong></td><td><strong>${b.scores.s24}</strong></td><td class="status-cell">Result</td></tr>`;
+  rows += `<tr><td><strong>@48k SSIM / R²</strong></td><td><strong>${a.scores.s48} · ${a.scores.r2}</strong></td><td><strong>${b.scores.s48} · ${b.scores.r2}</strong></td><td class="status-cell">Result</td></tr>`;
+  rows += `</tbody>`;
+  document.getElementById('diffTable').innerHTML = rows;
+
+  const sum = document.getElementById('diffSummary');
+  if (changedCount === 1) {
+    sum.className = 'diff-summary clean-1';
+    sum.innerHTML = `✅ Clean 1-Variable Comparison! Exactly <strong>1 setting</strong> differs between ${a.short} and ${b.short}.`;
+  } else if (changedCount === 0) {
+    sum.className = 'diff-summary clean-1';
+    sum.innerHTML = `Identical configuration (${a.short} vs ${b.short}).`;
+  } else {
+    sum.className = 'diff-summary multi';
+    sum.innerHTML = `⚠️ Multi-Variable Diff: <strong>${changedCount} settings</strong> differ between ${a.short} and ${b.short} (highlighted in amber below).`;
+  }
+}
+
+function showTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+}
+
+renderSVG();
+selectNode('exp24');
+initDiffSelects();
+</script>
+</body>
+</html>

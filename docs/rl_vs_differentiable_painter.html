@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Black-Box RL vs. Differentiable Neural Renderer — Visual Comparison</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #151b26;
+    --panel2: #1c2433;
+    --border: #2b364b;
+    --text: #e6edf7;
+    --muted: #93a3bd;
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.13);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.13);
+    --amber: #fbbf24;
+    --amber-bg: rgba(251, 191, 36, 0.13);
+    --blue: #60a5fa;
+    --blue-bg: rgba(96, 165, 250, 0.14);
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.55; padding: 20px;
+  }
+  .wrap { max-width: 1260px; margin: 0 auto; }
+  header {
+    border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 18px;
+  }
+  header h1 { font-size: 1.55rem; letter-spacing: -0.02em; }
+  header p { color: var(--muted); font-size: 0.92rem; margin-top: 5px; max-width: 900px; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .tab-btn {
+    background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+    padding: 9px 15px; border-radius: 10px; cursor: pointer; font-size: 0.9rem; font-weight: 600;
+  }
+  .tab-btn.active { background: var(--blue-bg); color: #dbeafe; border-color: var(--blue); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .col-hdr {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border);
+  }
+  .col-hdr h2 { font-size: 1.08rem; }
+  .badge {
+    font-size: 0.74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .badge.red { background: var(--red-bg); color: var(--red); border: 1px solid rgba(248,113,113,0.4); }
+  .badge.green { background: var(--green-bg); color: var(--green); border: 1px solid rgba(52,211,153,0.4); }
+  .badge.amber { background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(251,191,36,0.4); }
+  .badge.blue { background: var(--blue-bg); color: var(--blue); border: 1px solid rgba(96,165,250,0.4); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .btn {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 14px; border-radius: 9px; cursor: pointer; font-size: 0.86rem; font-weight: 600;
+    transition: all 0.15s;
+  }
+  .btn:hover { border-color: var(--blue); background: rgba(96,165,250,0.12); }
+  .btn.primary { background: rgba(52,211,153,0.18); border-color: var(--green); color: #d1fae5; }
+  .btn.primary:hover { background: rgba(52,211,153,0.28); }
+  .step-pill {
+    font-size: 0.84rem; color: var(--amber); background: var(--amber-bg);
+    padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(251,191,36,0.35);
+    font-weight: 600;
+  }
+
+  svg.pipe { width: 100%; height: auto; display: block; }
+  .box-lit { filter: drop-shadow(0 0 8px rgba(96,165,250,0.75)); }
+  .box-lit-green { filter: drop-shadow(0 0 8px rgba(52,211,153,0.8)); }
+  .box-lit-red { filter: drop-shadow(0 0 8px rgba(248,113,113,0.85)); }
+
+  .callout {
+    background: var(--panel2); border: 1px solid var(--border); border-left: 4px solid var(--blue);
+    border-radius: 10px; padding: 12px 14px; font-size: 0.88rem; margin-top: 12px; color: #d6e2f5;
+  }
+  .callout.red { border-left-color: var(--red); }
+  .callout.green { border-left-color: var(--green); }
+  .callout.amber { border-left-color: var(--amber); }
+
+  .phase-strip {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 820px) { .phase-strip { grid-template-columns: 1fr; } }
+
+  /* Interactive live canvas sim */
+  .sim-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .sim-wrap { grid-template-columns: 1fr; } }
+  .sim-box {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+    text-align: center;
+  }
+  canvas.sim {
+    width: 100%; max-width: 340px; height: auto; aspect-ratio: 1;
+    border-radius: 10px; border: 1px solid #394865; background: #14221a; display: block; margin: 10px auto;
+  }
+  .sim-metrics {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; text-align: left;
+  }
+  .sm { background: #101622; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; }
+  .sm .k { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; }
+  .sm .v { font-size: 0.95rem; font-weight: 700; margin-top: 1px; }
+
+  .slider-feedback {
+    margin-top: 10px; text-align: left; font-size: 0.8rem; background: #0f141e;
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; min-height: 76px;
+  }
+
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  table.cmp th, table.cmp td { padding: 11px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  table.cmp th { background: var(--panel2); color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 5px; font-size: 0.86em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>The Brick Wall vs. The Glass Pipe: Our RL Painter vs. A Differentiable Neural Renderer</h1>
+    <p>You nailed Phase 1 (training a tiny "digital twin" Neural Renderer of the paintbrush). Here is the exact visual difference in <strong>Phase 2</strong> — showing why replacing Pillow's brick wall with a frozen differentiable Neural Renderer transforms blindfolded 11-knob guessing into surgical gradient-guided painting.</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="showTab('pipe', this)">1. Side-by-Side Architecture (Brick Wall vs. Glass Pipe)</button>
+    <button class="tab-btn" onclick="showTab('sim', this)">2. Live Simulation: Painting 1 Cypress Flame</button>
+    <button class="tab-btn" onclick="showTab('three', this)">3. All 3 Paradigms Compared (RL vs. Model-Based RL vs. Style Transfer)</button>
+  </div>
+
+  <!-- TAB 1: ARCHITECTURE PIPELINE -->
+  <div id="tab-pipe" class="tab-pane active">
+    <div class="card">
+      <div class="controls">
+        <button class="btn primary" onclick="stepAnim(1)">▶ Step 1: Forward Pass (Paint Stroke)</button>
+        <button class="btn" onclick="stepAnim(2)">▶ Step 2: Compare Canvas vs. Target</button>
+        <button class="btn" onclick="stepAnim(3)">▶ Step 3: Learning Signal Back to 11 Sliders!</button>
+        <button class="btn" onclick="stepAnim(0)">↺ Reset</button>
+        <span class="step-pill" id="animCaption">Click Step 1 → Step 2 → Step 3 to watch the exact difference!</span>
+      </div>
+
+      <!-- PHASE 1 EXPLAINER FOR NEURAL RENDERER -->
+      <div class="phase-strip">
+        <div>
+          <span class="badge amber">Phase 1 (One-Time 2-Min Prep — Supervised Learning)</span>
+          <div style="font-weight:700;margin-top:5px;">Train the Tiny "Digital Twin" Neural Renderer</div>
+          <div style="font-size:0.84rem;color:var(--muted);margin-top:3px;">
+            Generate 100,000 random 11-slider combos → ask Pillow for the real brush image → train a tiny neural network with standard supervised backpropagation until <code>NeuralRenderer(11 sliders) ≈ Pillow(11 sliders)</code>.
+          </div>
+        </div>
+        <div style="font-size:1.6rem;color:var(--green);font-weight:800;">➜ 🔒</div>
+        <div>
+          <span class="badge green">Now Freeze Its Weights Forever!</span>
+          <div style="font-weight:700;margin-top:5px;">You Now Own a <em>Differentiable</em> Paintbrush!</div>
+          <div style="font-size:0.84rem;color:var(--muted);margin-top:3px;">
+            We never change the Neural Renderer's weights again. Because it is pure PyTorch math (instead of black-box Pillow code), calculus gradients can flow <strong>backward right through it</strong> into the 11 sliders!
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- LEFT: OUR CURRENT MODEL-FREE RL -->
+        <div class="card" style="margin-bottom:0;background:#121722;">
+          <div class="col-hdr">
+            <h2>Our Current Setup (Model-Free PPO)</h2>
+            <span class="badge red">🧱 Brick Wall Renderer</span>
+          </div>
+          <svg class="pipe" viewBox="0 0 520 470" id="svgLeft">
+            <defs>
+              <marker id="ar-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#60a5fa"/></marker>
+              <marker id="ar-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#f87171"/></marker>
+            </defs>
+
+            <!-- Forward nodes -->
+            <g id="L-obs">
+              <rect x="20" y="16" width="230" height="52" rx="10" fill="#1c2433" stroke="#60a5fa" stroke-width="1.6"/>
+              <text x="135" y="38" text-anchor="middle" fill="#e6edf7" font-size="13" font-weight="700">1. Tiny 36×36 Zoomed Patch</text>
+              <text x="135" y="55" text-anchor="middle" fill="#93a3bd" font-size="10.5">Often blurry 3×3 stretched 12×</text>
+            </g>
+            <path d="M 135 68 L 135 94" stroke="#60a5fa" stroke-width="2.2" marker-end="url(#ar-b)"/>
+
+            <g id="L-brain">
+              <rect x="20" y="96" width="230" height="56" rx="10" fill="#1c2433" stroke="#60a5fa" stroke-width="1.6"/>
+              <text x="135" y="119" text-anchor="middle" fill="#e6edf7" font-size="13" font-weight="700">2. Painter Brain (CNN)</text>
+              <text x="135" y="138" text-anchor="middle" fill="#93a3bd" font-size="10.5">Outputs 11 sliders + random noise wiggle</text>
+            </g>
+            <path d="M 135 152 L 135 178" stroke="#60a5fa" stroke-width="2.2" marker-end="url(#ar-b)"/>
+
+            <g id="L-wall">
+              <rect x="20" y="180" width="230" height="68" rx="10" fill="#2c1619" stroke="#f87171" stroke-width="2.2"/>
+              <text x="135" y="205" text-anchor="middle" fill="#fca5a5" font-size="13" font-weight="800">3. 🧱 Pillow Renderer (Black Box)</text>
+              <text x="135" y="223" text-anchor="middle" fill="#fecaca" font-size="10.5">C/Python polygon rasterizer</text>
+              <text x="135" y="238" text-anchor="middle" fill="#f87171" font-size="10" font-weight="700">ZERO CALCULUS GRADIENTS CAN PASS!</text>
+            </g>
+            <path d="M 135 248 L 135 274" stroke="#60a5fa" stroke-width="2.2" marker-end="url(#ar-b)"/>
+
+            <g id="L-canvas">
+              <rect x="20" y="276" width="230" height="56" rx="10" fill="#1c2433" stroke="#60a5fa" stroke-width="1.6"/>
+              <text x="135" y="299" text-anchor="middle" fill="#e6edf7" font-size="13" font-weight="700">4. Updated Canvas vs. Target</text>
+              <text x="135" y="317" text-anchor="middle" fill="#93a3bd" font-size="10.5">Collapsed into ONE scalar number: +0.31</text>
+            </g>
+
+            <!-- Blocked Gradient Visual (Right side of Left SVG) -->
+            <g id="L-back" opacity="0.35">
+              <path d="M 250 304 L 315 304 L 315 214 L 260 214" fill="none" stroke="#f87171" stroke-width="2.8" stroke-dasharray="6,4" marker-end="url(#ar-r)"/>
+              <rect x="285" y="192" width="218" height="48" rx="9" fill="#2c1619" stroke="#f87171" stroke-width="1.6"/>
+              <text x="394" y="212" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="800">💥 BLOCKED AT BRICK WALL!</text>
+              <text x="394" y="229" text-anchor="middle" fill="#fecaca" font-size="10">Cannot compute ∂Error / ∂slider</text>
+
+              <!-- Megaphone workaround -->
+              <path d="M 315 304 L 405 304 L 405 124 L 258 124" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="4,4"/>
+              <rect x="282" y="72" width="222" height="98" rx="9" fill="#292112" stroke="#fbbf24" stroke-width="1.5"/>
+              <text x="393" y="92" text-anchor="middle" fill="#fde68a" font-size="11.5" font-weight="800">📢 PPO's Blindfolded Workaround:</text>
+              <text x="393" y="110" text-anchor="middle" fill="#fef3c7" font-size="10.5">"Hey! That 11-slider random wiggle</text>
+              <text x="393" y="125" text-anchor="middle" fill="#fef3c7" font-size="10.5">scored +0.31! Push ALL 11 sliders</text>
+              <text x="393" y="140" text-anchor="middle" fill="#fef3c7" font-size="10.5">toward that guess (even if 4 were</text>
+              <text x="393" y="155" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">wrong &amp; only color was lucky)!"</text>
+            </g>
+
+            <!-- Summary footer -->
+            <rect x="20" y="358" width="480" height="96" rx="10" fill="#171d29" stroke="#2c364b"/>
+            <text x="34" y="380" fill="#f87171" font-size="12" font-weight="700">Why This Forces Janky Shortcuts:</text>
+            <text x="34" y="400" fill="#cbd5e1" font-size="11">• Doesn't know WHICH of the 11 sliders helped or hurt (credit noise!)</text>
+            <text x="34" y="418" fill="#cbd5e1" font-size="11">• Must shrink box to 3×3 so only 3 sliders (R,G,B) really matter</text>
+            <text x="34" y="436" fill="#cbd5e1" font-size="11">• Needs 500k–750k guesses &amp; 48,000 tiny dabs → hits ~61% ceiling</text>
+          </svg>
+        </div>
+
+        <!-- RIGHT: NEURAL RENDERER APPROACH -->
+        <div class="card" style="margin-bottom:0;background:#121722;">
+          <div class="col-hdr">
+            <h2>Neural Renderer Approach (Learning to Paint)</h2>
+            <span class="badge green">🪟 Differentiable Glass Pipe</span>
+          </div>
+          <svg class="pipe" viewBox="0 0 520 470" id="svgRight">
+            <defs>
+              <marker id="ar-b2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#60a5fa"/></marker>
+              <marker id="ar-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#34d399"/></marker>
+            </defs>
+
+            <g id="R-obs">
+              <rect x="20" y="16" width="230" height="52" rx="10" fill="#1c2433" stroke="#60a5fa" stroke-width="1.6"/>
+              <text x="135" y="38" text-anchor="middle" fill="#e6edf7" font-size="13" font-weight="700">1. Full Scene (64×64 / 128×128)</text>
+              <text x="135" y="55" text-anchor="middle" fill="#93a3bd" font-size="10.5">Sees whole cypress, swirls, moon at once!</text>
+            </g>
+            <path d="M 135 68 L 135 94" stroke="#60a5fa" stroke-width="2.2" marker-end="url(#ar-b2)"/>
+
+            <g id="R-brain">
+              <rect x="20" y="96" width="230" height="56" rx="10" fill="#1c2433" stroke="#60a5fa" stroke-width="1.6"/>
+              <text x="135" y="119" text-anchor="middle" fill="#e6edf7" font-size="13" font-weight="700">2. Painter Brain (CNN Actor)</text>
+              <text x="135" y="138" text-anchor="middle" fill="#93a3bd" font-size="10.5">Outputs exact 11 sliders (zero blind wiggling)</text>
+            </g>
+            <path d="M 135 152 L 135 178" stroke="#60a5fa" stroke-width="2.2" marker-end="url(#ar-b2)"/>
+
+            <g id="R-glass">
+              <rect x="20" y="180" width="230" height="68" rx="10" fill="#112922" stroke="#34d399" stroke-width="2.2"/>
+              <text x="135" y="205" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="800">3. 🪟 Frozen Neural Renderer 🔒</text>
+              <text x="135" y="223" text-anchor="middle" fill="#a7f3d0" font-size="10.5">Pure PyTorch math (weights locked!)</text>
+              <text x="135" y="238" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">EXACT GRADIENTS FLOW RIGHT THROUGH!</text>
+            </g>
+            <path d="M 135 248 L 135 274" stroke="#60a5fa" stroke-width="2.2" marker-end="url(#ar-b2)"/>
+
+            <g id="R-canvas">
+              <rect x="20" y="276" width="230" height="56" rx="10" fill="#1c2433" stroke="#60a5fa" stroke-width="1.6"/>
+              <text x="135" y="299" text-anchor="middle" fill="#e6edf7" font-size="13" font-weight="700">4. Canvas vs. Target (+ Critic)</text>
+              <text x="135" y="317" text-anchor="middle" fill="#93a3bd" font-size="10.5">Keeps EVERY pixel's exact RGB error map!</text>
+            </g>
+
+            <!-- Exact Gradient Flow Back -->
+            <g id="R-back" opacity="0.35">
+              <path d="M 250 304 L 300 304 L 300 214 L 258 214" fill="none" stroke="#34d399" stroke-width="2.8" marker-end="url(#ar-g)"/>
+              <path d="M 250 200 L 300 200 L 300 124 L 258 124" fill="none" stroke="#34d399" stroke-width="2.8" marker-end="url(#ar-g)"/>
+
+              <rect x="282" y="64" width="222" height="196" rx="9" fill="#10251f" stroke="#34d399" stroke-width="1.6"/>
+              <text x="393" y="85" text-anchor="middle" fill="#6ee7b7" font-size="11.5" font-weight="800">🎯 Exact Per-Slider Calculus!</text>
+              <text x="294" y="106" fill="#d1fae5" font-size="10.5">Chain rule through Frozen Renderer</text>
+              <text x="294" y="121" fill="#d1fae5" font-size="10.5">gives EVERY knob its exact direction:</text>
+              <text x="294" y="143" fill="#34d399" font-size="10.5" font-weight="700">• x, y:  "slide 1.8px left, 0.9px up"</text>
+              <text x="294" y="161" fill="#34d399" font-size="10.5" font-weight="700">• angle: "rotate +18° along flame"</text>
+              <text x="294" y="179" fill="#34d399" font-size="10.5" font-weight="700">• bend:  "curve gently +0.22"</text>
+              <text x="294" y="197" fill="#34d399" font-size="10.5" font-weight="700">• width: "thin down to 1.5px"</text>
+              <text x="294" y="215" fill="#34d399" font-size="10.5" font-weight="700">• RGB:   "+34 Red, -10 Green"</text>
+              <text x="294" y="239" fill="#93c5fd" font-size="10">+ RL Critic adds multi-step planning</text>
+              <text x="294" y="252" fill="#93c5fd" font-size="10">("paint background before fine veins!")</text>
+            </g>
+
+            <!-- Summary footer -->
+            <rect x="20" y="358" width="480" height="96" rx="10" fill="#171d29" stroke="#2c364b"/>
+            <text x="34" y="380" fill="#34d399" font-size="12" font-weight="700">Why This Unlocks Razor-Sharp Art:</text>
+            <text x="34" y="400" fill="#cbd5e1" font-size="11">• Zero blind guessing — all 11 sliders get independent exact gradients</text>
+            <text x="34" y="418" fill="#cbd5e1" font-size="11">• Sees the ENTIRE painting cleanly (no tiny blurry 3×3 spotlight needed!)</text>
+            <text x="34" y="436" fill="#cbd5e1" font-size="11">• Crisp cypress flames &amp; rooftops in just 1,000–4,000 strokes (~85–95%)</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="callout amber">
+        <strong>Key nuance on your question ("Then you RL it on the image?"):</strong> Look closely at <em>how</em> Reinforcement Learning works when you have a Frozen Neural Renderer! In <em>Learning to Paint</em>, they use <strong>Model-Based RL (DDPG + Neural Renderer)</strong>: the <strong>Value Critic</strong> scores <em>long-term multi-step value</em> (e.g., "painting dark green now sets up easy reddish-brown veins on step 50"), AND because the Frozen Neural Renderer is differentiable, exact gradients flow straight through the renderer + Critic into the Painter Brain's 11 sliders — <strong>NO blindfolded random wiggles!</strong> (And if you only want to paint <em>one</em> image instead of training a reusable painter, you can even skip RL entirely and just backprop directly into 1,000 strokes!)
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: LIVE INTERACTIVE SIMULATION -->
+  <div id="tab-sim" class="tab-pane">
+    <div class="card">
+      <div class="controls">
+        <button class="btn primary" onclick="runSteps(1)">Step +1</button>
+        <button class="btn primary" onclick="runSteps(10)">▶ Run +10 Steps</button>
+        <button class="btn" onclick="autoToggle()" id="btnAuto">⏯ Auto-Play</button>
+        <button class="btn" onclick="resetSim()">↺ Reset Both Strokes</button>
+        <span class="step-pill" id="simStepLbl">Step 0 — Both painters start with the exact same wrong pale-blue horizontal stroke!</span>
+      </div>
+      <p style="font-size:0.87rem;color:var(--muted);margin-bottom:14px;">
+        <strong>Goal:</strong> Match the single dark reddish-brown diagonal cypress flame stripe (dotted outline) on a dark pine-green background by tuning <strong>6 knobs at once</strong> (<code>x, y, angle, length, thickness, RGB color</code>). Watch how blindfolded scalar trial-and-error (Left) vs. exact calculus through a differentiable renderer (Right) behave from the exact same starting point!
+      </p>
+
+      <div class="sim-wrap">
+        <div class="sim-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="color:var(--red);">Left: Our Black-Box RL (PPO Wiggles)</strong>
+            <span class="badge red">Scalar Score Only</span>
+          </div>
+          <canvas id="cvPPO" width="320" height="320" class="sim"></canvas>
+          <div class="sim-metrics">
+            <div class="sm"><div class="k">Pixel Error</div><div class="v" id="ppoErr" style="color:var(--red);">—</div></div>
+            <div class="sm"><div class="k">Angle Off</div><div class="v" id="ppoAng">—</div></div>
+            <div class="sm"><div class="k">Color Match</div><div class="v" id="ppoCol">—</div></div>
+          </div>
+          <div class="slider-feedback" id="ppoLog">Press <strong>Step +1</strong> or <strong>Run +10 Steps</strong> to watch blindfolded random exploration!</div>
+        </div>
+
+        <div class="sim-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="color:var(--green);">Right: Frozen Neural Renderer (Exact Gradients)</strong>
+            <span class="badge green">∂Error / ∂each knob</span>
+          </div>
+          <canvas id="cvDiff" width="320" height="320" class="sim"></canvas>
+          <div class="sim-metrics">
+            <div class="sm"><div class="k">Pixel Error</div><div class="v" id="diffErr" style="color:var(--green);">—</div></div>
+            <div class="sm"><div class="k">Angle Off</div><div class="v" id="diffAng">—</div></div>
+            <div class="sm"><div class="k">Color Match</div><div class="v" id="diffCol">—</div></div>
+          </div>
+          <div class="slider-feedback" id="diffLog">Press <strong>Step +1</strong> or <strong>Run +10 Steps</strong> to watch exact calculus pull every slider directly into place!</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: 3-WAY COMPARISON -->
+  <div id="tab-three" class="tab-pane">
+    <div class="card">
+      <h2 style="font-size:1.12rem;margin-bottom:10px;">All 3 Painting Paradigms Side-by-Side (Connecting Back to Your Coursera Course!)</h2>
+      <table class="cmp">
+        <thead>
+          <tr>
+            <th style="width:18%;">Dimension</th>
+            <th style="width:27%;">1. Our Project<br/><span style="color:var(--red);">(Model-Free RL — PPO + Pillow)</span></th>
+            <th style="width:28%;">2. Learning to Paint (ICCV 2019)<br/><span style="color:var(--green);">(Model-Based RL + Neural Renderer)</span></th>
+            <th style="width:27%;">3. Direct Differentiable Painting<br/><span style="color:var(--blue);">(Pure Backprop / Style Transfer style)</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Step 1: Paintbrush</strong></td>
+            <td>Real Pillow renderer (black box — cannot differentiate).</td>
+            <td>Train &amp; freeze a tiny <strong>Neural Renderer</strong> (~2 min) to mimic Pillow differentiably.</td>
+            <td>Same frozen <strong>Neural Renderer</strong> (or PyTorch math directly).</td>
+          </tr>
+          <tr>
+            <td><strong>Step 2: How Sliders Learn</strong></td>
+            <td>Add random noise to all 11 sliders; keep guesses with higher scalar reward.</td>
+            <td><strong>Exact backpropagation</strong> flows straight through the frozen Neural Renderer into the Painter Brain!</td>
+            <td><strong>Exact backpropagation</strong> flows straight through the frozen renderer directly into the stroke sliders (no Painter Brain!).</td>
+          </tr>
+          <tr>
+            <td><strong>Is It Still RL?</strong></td>
+            <td>Yes — pure Model-Free Reinforcement Learning (<code>gamma = 0</code> contextual bandit).</td>
+            <td><strong>Yes — Model-Based RL!</strong> Uses a Value Critic (<code>gamma &gt; 0</code>) so the Painter plans multi-step layering across strokes.</td>
+            <td><strong>No!</strong> Pure gradient optimization (just like Coursera Neural Style Transfer, except optimizing brushstrokes instead of raw pixels!).</td>
+          </tr>
+          <tr>
+            <td><strong>What the Model Sees</strong></td>
+            <td>Tiny <code>36×36</code> cropped spotlight shrinking to blurry <code>3×3</code> boxes.</td>
+            <td><strong>Full canvas + full target</strong> cleanly at once (zero blurry <code>3×3</code> tricks needed!).</td>
+            <td>Compares full rendered canvas pixel-by-pixel against full target image.</td>
+          </tr>
+          <tr>
+            <td><strong>Can Paint New Images Zero-Shot?</strong></td>
+            <td>Yes (painted unseen sunset &amp; 512px Starry Night instantly).</td>
+            <td><strong>Yes!</strong> Reusable Painter Brain paints <em>any</em> new photo in ~1 second.</td>
+            <td>No — must run gradient descent from scratch for each new image (~30–60 sec).</td>
+          </tr>
+          <tr>
+            <td><strong>Typical Strokes &amp; Sharpness</strong></td>
+            <td><code>48,000–96,000</code> strokes → <code>61–66%</code> Structural Similarity (soft cypress tree).</td>
+            <td><strong><code>1,000–4,000</code> strokes → <code>85–92%</code></strong> (crisp dark cypress veins &amp; church steeple!).</td>
+            <td><strong><code>1,000–4,000</code> strokes → <code>90–96%</code></strong> (razor-sharp near-exact recreation).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+function showTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+  if (name === 'sim') renderSim();
+}
+
+/* ===== TAB 1 ANIMATION ===== */
+function stepAnim(stage) {
+  const clear = id => { const el = document.getElementById(id); if (el) el.setAttribute('class', ''); };
+  ['L-obs','L-brain','L-wall','L-canvas','R-obs','R-brain','R-glass','R-canvas'].forEach(clear);
+  document.getElementById('L-back').setAttribute('opacity', stage === 3 ? '1.0' : '0.28');
+  document.getElementById('R-back').setAttribute('opacity', stage === 3 ? '1.0' : '0.28');
+
+  const cap = document.getElementById('animCaption');
+  if (stage === 0) {
+    cap.textContent = 'Click Step 1 → Step 2 → Step 3 to watch the exact difference!';
+  } else if (stage === 1) {
+    ['L-obs','L-brain','L-wall','R-obs','R-brain','R-glass'].forEach(id => document.getElementById(id).setAttribute('class', 'box-lit'));
+    cap.textContent = 'Step 1 (Forward): Both paint a stroke — Left uses black-box Pillow + random noise; Right uses the frozen PyTorch Neural Renderer.';
+  } else if (stage === 2) {
+    ['L-canvas','R-canvas'].forEach(id => document.getElementById(id).setAttribute('class', 'box-lit'));
+    cap.textContent = 'Step 2 (Compare): Left collapses the canvas into ONE scalar number (+0.31). Right keeps the full per-pixel RGB difference map.';
+  } else if (stage === 3) {
+    document.getElementById('L-wall').setAttribute('class', 'box-lit-red');
+    document.getElementById('R-glass').setAttribute('class', 'box-lit-green');
+    document.getElementById('R-brain').setAttribute('class', 'box-lit-green');
+    cap.textContent = 'Step 3 (Learn): Left SMASHES into Pillow\'s brick wall (only vague +0.31 nudge). Right flows EXACT calculus directions straight to every single slider!';
+  }
+}
+
+/* ===== TAB 2 INTERACTIVE LIVE STROKE SIMULATION ===== */
+// Target cypress flame: diagonal terracotta-brown stroke on dark pine green
+const TARGET = { x: 168, y: 156, ang: -1.08, len: 112, thk: 16, r: 142, g: 64, b: 36 };
+const START  = { x: 112, y: 215, ang:  0.12, len:  62, thk: 34, r:  86, g: 132, b: 168 };
+
+let simStep = 0;
+let ppo = { ...START };
+let diff = { ...START };
+let ppoTrail = [];
+let diffTrail = [];
+let autoTimer = null;
+
+function strokeLoss(s) {
+  const dx = (s.x - TARGET.x) / 140;
+  const dy = (s.y - TARGET.y) / 140;
+  // Angle wrap mod pi (stroke is symmetric front-to-back)
+  let da = ((s.ang - TARGET.ang + Math.PI * 1.5) % Math.PI) - Math.PI * 0.5;
+  const dl = (s.len - TARGET.len) / 120;
+  const dt = (s.thk - TARGET.thk) / 40;
+  const dr = (s.r - TARGET.r) / 255;
+  const dg = (s.g - TARGET.g) / 255;
+  const db = (s.b - TARGET.b) / 255;
+  return Math.sqrt(dx*dx + dy*dy + da*da*0.9 + dl*dl*0.5 + dt*dt*0.5 + (dr*dr + dg*dg + db*db)*1.8);
+}
+
+function drawStroke(ctx, s, alpha, dashed) {
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(s.ang);
+  ctx.lineCap = 'round';
+  if (dashed) {
+    ctx.strokeStyle = 'rgba(255, 220, 130, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.roundRect(-s.len/2 - s.thk/2, -s.thk/2, s.len + s.thk, s.thk, s.thk/2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else {
+    ctx.strokeStyle = `rgba(${Math.round(s.r)}, ${Math.round(s.g)}, ${Math.round(s.b)}, ${alpha})`;
+    ctx.lineWidth = s.thk;
+    ctx.beginPath();
+    ctx.moveTo(-s.len/2, 0);
+    ctx.lineTo(s.len/2, 0);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSimCanvas(id, state, trail, isPPO, ghostGuess) {
+  const cv = document.getElementById(id);
+  const ctx = cv.getContext('2d');
+  // Dark cypress foliage backdrop
+  ctx.fillStyle = '#14261c';
+  ctx.fillRect(0, 0, 320, 320);
+  // Subtle cypress texture stripes
+  ctx.strokeStyle = 'rgba(22, 52, 34, 0.7)';
+  ctx.lineWidth = 10;
+  for (let i = -40; i < 360; i += 28) {
+    ctx.beginPath(); ctx.moveTo(i, 320); ctx.lineTo(i + 75, 0); ctx.stroke();
+  }
+  // Target terracotta flame (filled softly + dashed outline)
+  drawStroke(ctx, TARGET, 0.55, false);
+  drawStroke(ctx, TARGET, 1.0, true);
+
+  // Trail of previous centers
+  if (trail.length > 1) {
+    ctx.strokeStyle = isPPO ? 'rgba(248,113,113,0.45)' : 'rgba(52,211,153,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(trail[0].x, trail[0].y);
+    for (let i = 1; i < trail.length; i++) ctx.lineTo(trail[i].x, trail[i].y);
+    ctx.stroke();
+  }
+
+  // Show PPO's rejected noisy probe ghost
+  if (isPPO && ghostGuess) {
+    drawStroke(ctx, ghostGuess, 0.28, false);
+  }
+
+  // Current predicted stroke
+  drawStroke(ctx, state, 0.92, false);
+}
+
+let lastPPONote = '';
+let lastDiffNote = '';
+let lastGhost = null;
+
+function oneStep() {
+  simStep++;
+  // 1) PPO: add random Gaussian wiggle across ALL 6 knobs at once, only gets 1 scalar score!
+  const baseL = strokeLoss(ppo);
+  const noiseScale = Math.max(0.18, 0.55 * Math.exp(-simStep * 0.015));
+  const cand = {
+    x: ppo.x + (Math.random() * 2 - 1) * 44 * noiseScale,
+    y: ppo.y + (Math.random() * 2 - 1) * 44 * noiseScale,
+    ang: ppo.ang + (Math.random() * 2 - 1) * 0.75 * noiseScale,
+    len: Math.max(20, Math.min(170, ppo.len + (Math.random() * 2 - 1) * 35 * noiseScale)),
+    thk: Math.max(6, Math.min(48, ppo.thk + (Math.random() * 2 - 1) * 14 * noiseScale)),
+    r: Math.max(0, Math.min(255, ppo.r + (Math.random() * 2 - 1) * 58 * noiseScale)),
+    g: Math.max(0, Math.min(255, ppo.g + (Math.random() * 2 - 1) * 58 * noiseScale)),
+    b: Math.max(0, Math.min(255, ppo.b + (Math.random() * 2 - 1) * 58 * noiseScale)),
+  };
+  const candL = strokeLoss(cand);
+  const delta = baseL - candL;
+  lastGhost = cand;
+  if (delta > 0) {
+    // PPO nudges partially toward lucky random guess (bringing along any accidental bad knob wiggles too!)
+    const lr = 0.42;
+    for (const k of Object.keys(ppo)) ppo[k] += lr * (cand[k] - ppo[k]);
+    lastPPONote = `<span style="color:#fbbf24;font-weight:700;">Step ${simStep}: Lucky wiggle!</span> Reward <code>+${(delta*10).toFixed(2)}</code> → nudged all knobs toward random probe (including noisy ones).`;
+  } else {
+    lastPPONote = `<span style="color:#f87171;font-weight:700;">Step ${simStep}: Missed wiggle!</span> Reward <code>${(delta*10).toFixed(2)}</code> → wasted step (maybe color improved, but random angle ruined it!).`;
+  }
+  ppoTrail.push({ x: ppo.x, y: ppo.y });
+
+  // 2) Differentiable Neural Renderer: exact independent gradient on EVERY knob!
+  const lrD = 0.24;
+  let da = ((diff.ang - TARGET.ang + Math.PI * 1.5) % Math.PI) - Math.PI * 0.5;
+  const gx = TARGET.x - diff.x;
+  const gy = TARGET.y - diff.y;
+  diff.x += lrD * gx;
+  diff.y += lrD * gy;
+  diff.ang -= lrD * da;
+  diff.len += lrD * (TARGET.len - diff.len);
+  diff.thk += lrD * (TARGET.thk - diff.thk);
+  diff.r += lrD * (TARGET.r - diff.r);
+  diff.g += lrD * (TARGET.g - diff.g);
+  diff.b += lrD * (TARGET.b - diff.b);
+  diffTrail.push({ x: diff.x, y: diff.y });
+
+  lastDiffNote = `<span style="color:#34d399;font-weight:700;">Step ${simStep}: Exact ∂Error/∂knob!</span> ` +
+    `Δx=${(lrD*gx>=0?'+':'')}${(lrD*gx).toFixed(1)}px, Δy=${(lrD*gy>=0?'+':'')}${(lrD*gy).toFixed(1)}px, ` +
+    `Δθ=${(-lrD*da*57.3).toFixed(1)}°, RGB→(${Math.round(diff.r)},${Math.round(diff.g)},${Math.round(diff.b)}) — every single knob improved simultaneously!`;
+}
+
+function renderSim() {
+  drawSimCanvas('cvPPO', ppo, ppoTrail, true, lastGhost);
+  drawSimCanvas('cvDiff', diff, diffTrail, false, null);
+
+  const fmt = (s) => {
+    const err = strokeLoss(s);
+    let da = Math.abs(((s.ang - TARGET.ang + Math.PI * 1.5) % Math.PI) - Math.PI * 0.5) * 57.3;
+    const cdist = Math.hypot(s.r - TARGET.r, s.g - TARGET.g, s.b - TARGET.b);
+    const cmatch = Math.max(0, 100 * (1 - cdist / 260));
+    return { err: (err * 100).toFixed(1), ang: da.toFixed(1) + '°', col: cmatch.toFixed(0) + '%' };
+  };
+  const mp = fmt(ppo);
+  const md = fmt(diff);
+  document.getElementById('ppoErr').textContent = mp.err;
+  document.getElementById('ppoAng').textContent = mp.ang;
+  document.getElementById('ppoCol').textContent = mp.col;
+  document.getElementById('diffErr').textContent = md.err;
+  document.getElementById('diffAng').textContent = md.ang;
+  document.getElementById('diffCol').textContent = md.col;
+
+  document.getElementById('simStepLbl').textContent = simStep === 0
+    ? 'Step 0 — Both painters start with the exact same wrong pale-blue horizontal stroke!'
+    : `After ${simStep} steps — PPO Error: ${mp.err} vs. Differentiable Renderer Error: ${md.err}`;
+  if (lastPPONote) document.getElementById('ppoLog').innerHTML = lastPPONote;
+  if (lastDiffNote) document.getElementById('diffLog').innerHTML = lastDiffNote;
+}
+
+function runSteps(n) {
+  for (let i = 0; i < n; i++) oneStep();
+  renderSim();
+}
+
+function autoToggle() {
+  if (autoTimer) {
+    clearInterval(autoTimer);
+    autoTimer = null;
+    document.getElementById('btnAuto').textContent = '⏯ Auto-Play';
+  } else {
+    document.getElementById('btnAuto').textContent = '⏸ Pause';
+    autoTimer = setInterval(() => {
+      if (simStep >= 60) { autoToggle(); return; }
+      oneStep();
+      renderSim();
+    }, 260);
+  }
+}
+
+function resetSim() {
+  if (autoTimer) autoToggle();
+  simStep = 0;
+  ppo = { ...START };
+  diff = { ...START };
+  ppoTrail = [{ x: ppo.x, y: ppo.y }];
+  diffTrail = [{ x: diff.x, y: diff.y }];
+  lastGhost = null;
+  lastPPONote = 'Press <strong>Step +1</strong> or <strong>Run +10 Steps</strong> to watch blindfolded random exploration!';
+  lastDiffNote = 'Press <strong>Step +1</strong> or <strong>Run +10 Steps</strong> to watch exact calculus pull every slider directly into place!';
+  renderSim();
+}
+
+resetSim();
+</script>
+</body>
+</html>
